@@ -27,6 +27,8 @@ export const ADMIN_SCHEDULE_ARTICLES: HelpArticle[] = [
       'escala da equipe',
       'todos de uma vez',
       'distribuir folgas',
+      'imprimir escala',
+      'mural',
     ],
     screen: { label: 'Abrir Escalas e Folgas', path: '/admin/escalas' },
     sections: [
@@ -79,7 +81,7 @@ export const ADMIN_SCHEDULE_ARTICLES: HelpArticle[] = [
             text: 'A conferência mostra as horas por semana de cada um, quantas pessoas trabalham em cada dia e qualquer problema com as regras. Clique em Publicar escala: todos recebem a escala ao mesmo tempo, ou ninguém, se algo der errado.',
           },
         ],
-        tip: 'Quem folga num dia de semana e trabalha no sábado de 4 horas fica com 36 horas; quem folga no sábado fica com 40. O salário não muda em nenhum dos casos.',
+        tip: 'As horas da semana dependem de quais dias a pessoa trabalha: se o sábado for mais curto, quem folga num dia de semana e trabalha no sábado fica com menos horas do que quem folga no sábado. A coluna Horas/semana mostra o total de cada um. O salário não muda.',
       },
       {
         id: 'montar',
@@ -114,6 +116,14 @@ export const ADMIN_SCHEDULE_ARTICLES: HelpArticle[] = [
         paragraphs: [
           'Clique no dia na grade. Numa folga, escolha Trocar esta folga de dia e diga qual dia vira a nova folga. Num dia de trabalho, você pode dar folga só naquele dia, trocar com uma folga ou mudar o horário apenas naquela data.',
           'O motivo é obrigatório e fica registrado na trilha de auditoria. Os dias trocados aparecem marcados com "troca" ou "ajuste". Para voltar atrás, clique no dia e use Desfazer.',
+        ],
+      },
+      {
+        id: 'imprimir',
+        title: 'Imprimir a escala para a equipe',
+        paragraphs: [
+          'Clique em Imprimir escala, ao lado da semana. Sai uma folha por semana (a semana mostrada e a seguinte), com o horário, o almoço e as folgas de cada pessoa, pronta para o mural da loja. Na janela de impressão você também pode escolher Salvar como PDF e mandar no grupo da equipe.',
+          'A folha mostra a escala do momento em que foi impressa: depois de uma troca de folga, imprima de novo.',
         ],
       },
       {
