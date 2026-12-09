@@ -48,6 +48,8 @@ export interface TeamScheduleModalProps {
   saturdayShift: ShiftDraft | null;
   /** First day to offer (e.g. the Monday of the 5x2 transition week). */
   suggestedDate?: string | undefined;
+  /** False when the store hours could not be read: the shifts are a generic default. */
+  storeHoursKnown?: boolean;
 }
 
 interface Member {
@@ -90,6 +92,7 @@ export function TeamScheduleModal({
   weekdayShift: initialWeekdayShift,
   saturdayShift: initialSaturdayShift,
   suggestedDate,
+  storeHoursKnown = true,
 }: TeamScheduleModalProps): React.JSX.Element | null {
   const api = useApiClient();
   const toast = useToast();
@@ -178,6 +181,8 @@ export function TeamScheduleModal({
   const draftKey = JSON.stringify(draft);
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedDraft(draft), 400);
+    // A confirmation covers the problems the admin saw: any change asks for it again.
+    setAcknowledged(false);
     return () => window.clearTimeout(timer);
   }, [draftKey]);
 
@@ -302,6 +307,16 @@ export function TeamScheduleModal({
           <span className="mb-3 block font-semibold text-slate-700 dark:text-slate-200">
             2. Horário de trabalho
           </span>
+          {!storeHoursKnown && (
+            <p
+              role="status"
+              className="mb-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              Não foi possível ler o horário da loja. Confira a entrada, a saída e o almoço antes de
+              publicar.
+            </p>
+          )}
           <div className="space-y-4">
             <ShiftFields legend="Segunda a sexta" shift={weekdayShift} onChange={setWeekdayShift} />
             <div>

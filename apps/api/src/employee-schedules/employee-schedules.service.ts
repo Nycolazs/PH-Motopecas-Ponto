@@ -36,6 +36,7 @@ import {
 import { randomUUID } from 'node:crypto';
 
 import { AuditService } from '../audit/audit.service.js';
+import { withSerializableRetry } from '../auth/prisma-retry.js';
 import type { AuthenticatedUser, ClientContext } from '../auth/auth.types.js';
 import { PrismaService } from '../database/prisma.service.js';
 import {
@@ -551,18 +552,22 @@ export class EmployeeSchedulesService {
       });
     }
 
-    const created = await this.prisma.$transaction(
-      (tx) =>
-        this.writeVersion(tx, {
-          actor,
-          employee,
-          draft,
-          note: input.note,
-          confirmedIssues: errors,
-          context,
-          today,
-        }),
-      { isolationLevel: 'Serializable' },
+    // Two admins saving at the same moment: the loser is retried (it then replaces the
+    // not-yet-started version the winner wrote) instead of failing with a generic error.
+    const created = await withSerializableRetry(() =>
+      this.prisma.$transaction(
+        (tx) =>
+          this.writeVersion(tx, {
+            actor,
+            employee,
+            draft,
+            note: input.note,
+            confirmedIssues: errors,
+            context,
+            today,
+          }),
+        { isolationLevel: 'Serializable' },
+      ),
     );
 
     return { id: created.id, ...evaluation };
@@ -617,26 +622,28 @@ export class EmployeeSchedulesService {
 
     const batchId = randomUUID();
     const drafts = new Map(evaluation.drafts.map((item) => [item.employee.id, item]));
-    const created = await this.prisma.$transaction(
-      async (tx) => {
-        const ids: string[] = [];
-        for (const entry of input.entries) {
-          const item = drafts.get(entry.employeeId)!;
-          const version = await this.writeVersion(tx, {
-            actor,
-            employee: item.employee,
-            draft: item.draft,
-            note: input.note,
-            confirmedIssues: errorsByEmployee.get(entry.employeeId) ?? [],
-            context,
-            today,
-            batchId,
-          });
-          ids.push(version.id);
-        }
-        return ids;
-      },
-      { isolationLevel: 'Serializable', maxWait: 5_000, timeout: 20_000 },
+    const created = await withSerializableRetry(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const ids: string[] = [];
+          for (const entry of input.entries) {
+            const item = drafts.get(entry.employeeId)!;
+            const version = await this.writeVersion(tx, {
+              actor,
+              employee: item.employee,
+              draft: item.draft,
+              note: input.note,
+              confirmedIssues: errorsByEmployee.get(entry.employeeId) ?? [],
+              context,
+              today,
+              batchId,
+            });
+            ids.push(version.id);
+          }
+          return ids;
+        },
+        { isolationLevel: 'Serializable', maxWait: 5_000, timeout: 20_000 },
+      ),
     );
 
     return {
@@ -658,7 +665,11 @@ export class EmployeeSchedulesService {
       confirmedIssues: readonly ComplianceIssue[];
       context: ClientContext;
       today: string;
-      /** Set when the version is part of a "Montar escala da equipe" publication. */
+      /**
+       * Set when the version is part of a "Montar escala da equipe" publication. The team's
+       * escala then also replaces this person's later versions that have not started, so the
+       * escala the admin checked is the one that stays in force.
+       */
       batchId?: string;
     },
   ): Promise<{ id: string }> {
@@ -685,6 +696,23 @@ export class EmployeeSchedulesService {
       // A future version that has not taken effect can still be replaced.
       await tx.employeeScheduleDay.deleteMany({ where: { versionId: existing.id } });
       await tx.employeeScheduleVersion.delete({ where: { id: existing.id } });
+    }
+
+    const later =
+      input.batchId === undefined
+        ? []
+        : await tx.employeeScheduleVersion.findMany({
+            where: {
+              employeeId: employee.id,
+              effectiveDate: { gt: businessDateToDatabaseDate(draft.effectiveDate) },
+            },
+            select: { id: true },
+          });
+    if (later.length > 0) {
+      // Later than a start date that is today or in the future: none of them has started.
+      const ids = later.map((version) => version.id);
+      await tx.employeeScheduleDay.deleteMany({ where: { versionId: { in: ids } } });
+      await tx.employeeScheduleVersion.deleteMany({ where: { id: { in: ids } } });
     }
 
     const version = await tx.employeeScheduleVersion.create({
@@ -715,6 +743,8 @@ export class EmployeeSchedulesService {
           usesCompanySchedule: draft.usesCompanySchedule,
           cycleWeeks: draft.cycleWeeks,
           replacedFutureVersion: existing?.id ?? null,
+          replacedLaterVersions:
+            later.length > 0 ? later.map((version) => version.id).join(', ') : null,
           confirmedIssues: input.confirmedIssues.map((issue) => issue.message).join(' | ') || null,
           teamBatchId: input.batchId ?? null,
         },
@@ -1272,12 +1302,13 @@ export class EmployeeSchedulesService {
         computeTo,
       ),
     ]);
-    // Each draft replaces a version on the same date and is followed by any later version.
+    // Each draft replaces the person's versions on the same date and later (as publishTeam
+    // does); earlier versions still apply before it.
     for (const { employee, draft } of drafts) {
       const layer = calendar.layers.get(employee.id) ?? { versions: [], overrides: [] };
       calendar.layers.set(employee.id, {
         versions: [
-          ...layer.versions.filter((version) => version.effectiveDate !== draft.effectiveDate),
+          ...layer.versions.filter((version) => version.effectiveDate < draft.effectiveDate),
           draft,
         ],
         overrides: layer.overrides,

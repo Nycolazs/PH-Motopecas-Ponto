@@ -558,6 +558,47 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
       expect(statusOf('Ana Escala', '2026-12-30')).toBe('WORK');
     });
 
+    it('replaces later escalas that have not started, in the preview and when publishing', async () => {
+      // Ana already had her own escala planned from 04/01 (folga on Monday).
+      await asAdmin(http().post(`/employee-schedules/${employeeId}/versions`))
+        .send({ effectiveDate: '2027-01-04', weeks: [week([Weekday.MONDAY, Weekday.SUNDAY])] })
+        .expect(201);
+      const draft = teamDraft({ [employeeId]: [Weekday.WEDNESDAY, Weekday.SUNDAY] });
+
+      const preview = await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send(draft)
+        .expect(201);
+      const previewStatus = (date: string) =>
+        preview.body.employees[0].days.find(
+          (day: { businessDate: string }) => day.businessDate === date,
+        ).status;
+      expect(previewStatus('2027-01-04')).toBe('WORK'); // the team escala, not the old plan
+      expect(previewStatus('2027-01-06')).toBe('REST');
+
+      await asAdmin(http().post('/employee-schedules/team/publish')).send(draft).expect(201);
+      const versions = await prisma.employeeScheduleVersion.findMany({
+        where: { employeeId },
+        select: { effectiveDate: true },
+      });
+      expect(versions.map((version) => version.effectiveDate.toISOString().slice(0, 10))).toEqual([
+        '2026-12-28',
+      ]);
+      const audit = await prisma.auditLog.findFirst({
+        where: { action: 'EMPLOYEE_SCHEDULE_PUBLISHED', targetId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        select: { afterState: true },
+      });
+      expect(
+        (audit?.afterState as { replacedLaterVersions: string | null }).replacedLaterVersions,
+      ).toEqual(expect.any(String));
+      const grid = await team('2027-01-04', '2027-01-10').expect(200);
+      const ana = grid.body.employees.find((row: { name: string }) => row.name === 'Ana Escala');
+      const status = (date: string) =>
+        ana.days.find((day: { businessDate: string }) => day.businessDate === date).status;
+      expect(status('2027-01-04')).toBe('WORK');
+      expect(status('2027-01-06')).toBe('REST');
+    });
+
     it('refuses duplicates, unknown or inactive people, past dates and employees', async () => {
       const both = [Weekday.WEDNESDAY, Weekday.SUNDAY];
       const duplicate = await asAdmin(http().post('/employee-schedules/team/preview'))
