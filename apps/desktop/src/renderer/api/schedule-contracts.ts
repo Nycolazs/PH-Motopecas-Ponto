@@ -157,6 +157,28 @@ export const schedulePreviewSchema = z.object({
 });
 export type SchedulePreview = z.infer<typeof schedulePreviewSchema>;
 
+export const teamSchedulePreviewSchema = z.object({
+  effectiveDate: z.string(),
+  employees: z.array(
+    z.object({
+      employeeId: z.string(),
+      name: z.string(),
+      days: z.array(scheduleCellSchema),
+      weeks: z.array(weekTotalSchema),
+      issues: z.array(complianceIssueSchema),
+    }),
+  ),
+  coverage: z.array(
+    z.object({
+      businessDate: z.string(),
+      working: z.number(),
+      storeOpen: z.boolean(),
+      belowMinimum: z.boolean(),
+    }),
+  ),
+});
+export type TeamSchedulePreview = z.infer<typeof teamSchedulePreviewSchema>;
+
 export const myScheduleSchema = z.object({
   from: z.string(),
   to: z.string(),
@@ -185,6 +207,17 @@ export interface ScheduleDraftInput {
   effectiveDate: string;
   usesCompanySchedule?: boolean;
   weeks?: { days: (ShiftInput & { weekday: ScheduleWeekday })[] }[];
+  note?: string | null;
+  confirmIssues?: boolean;
+}
+
+export interface TeamScheduleDraftInput {
+  effectiveDate: string;
+  entries: {
+    employeeId: string;
+    usesCompanySchedule?: boolean;
+    weeks?: { days: (ShiftInput & { weekday: ScheduleWeekday })[] }[];
+  }[];
   note?: string | null;
   confirmIssues?: boolean;
 }

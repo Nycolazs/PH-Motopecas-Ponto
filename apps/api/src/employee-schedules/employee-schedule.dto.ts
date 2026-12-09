@@ -124,6 +124,63 @@ export class PublishEmployeeScheduleDto extends EmployeeScheduleDraftDto {
   public confirmIssues?: boolean;
 }
 
+export class TeamScheduleEntryDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('all', { message: 'Colaborador inválido.' })
+  public employeeId!: string;
+
+  @ApiPropertyOptional({ description: 'true = segue o horário da empresa', default: false })
+  @IsOptional()
+  @IsBoolean()
+  public usesCompanySchedule?: boolean;
+
+  @ApiPropertyOptional({
+    type: [ScheduleWeekInputDto],
+    description: '1 semana = folga fixa; 2 a 4 semanas = rodízio (a semana 1 começa na data)',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Informe ao menos uma semana.' })
+  @ArrayMaxSize(4, { message: 'O rodízio pode ter no máximo 4 semanas.' })
+  @ValidateNested({ each: true })
+  @Type(() => ScheduleWeekInputDto)
+  public weeks?: ScheduleWeekInputDto[];
+}
+
+/** "Montar escala da equipe": the same start date for everybody, one entry per person. */
+export class TeamScheduleDraftDto {
+  @ApiProperty({ example: '2026-12-14', description: 'Primeiro dia em que as escalas valem' })
+  @IsString({ message: DATE_MESSAGE })
+  @Matches(BUSINESS_DATE_PATTERN, { message: DATE_MESSAGE })
+  @IsISO8601({ strict: true }, { message: DATE_MESSAGE })
+  public effectiveDate!: string;
+
+  @ApiProperty({ type: [TeamScheduleEntryDto] })
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Escolha pelo menos um colaborador.' })
+  @ArrayMaxSize(200, { message: 'Monte a escala de no máximo 200 colaboradores por vez.' })
+  @ValidateNested({ each: true })
+  @Type(() => TeamScheduleEntryDto)
+  public entries!: TeamScheduleEntryDto[];
+}
+
+export class PublishTeamScheduleDto extends TeamScheduleDraftDto {
+  @ApiPropertyOptional({ maxLength: 240, nullable: true })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(240, { message: 'A observação deve ter no máximo 240 caracteres.' })
+  public note?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Confirma a publicação mesmo com alertas de jornada (o administrador assume).',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  public confirmIssues?: boolean;
+}
+
 export class ScheduleRangeQueryDto {
   @ApiProperty({ example: '2026-12-14' })
   @Matches(BUSINESS_DATE_PATTERN, { message: DATE_MESSAGE })

@@ -5,7 +5,7 @@ export const ADMIN_SCHEDULE_ARTICLES: HelpArticle[] = [
     slug: 'escalas-e-folgas',
     title: 'Escalas e folgas (5x2)',
     summary:
-      'Monte a escala de cada pessoa, troque folgas e veja quem trabalha em cada dia. Inclui a mudança para 2 folgas por semana em dezembro de 2026.',
+      'Monte a escala da equipe toda de uma vez ou de cada pessoa, troque folgas e veja quem trabalha em cada dia. Inclui a mudança para 2 folgas por semana em dezembro de 2026.',
     category: 'ponto',
     audience: ['admin'],
     keywords: [
@@ -24,6 +24,9 @@ export const ADMIN_SCHEDULE_ARTICLES: HelpArticle[] = [
       '40 horas',
       '42 horas',
       'plantão',
+      'escala da equipe',
+      'todos de uma vez',
+      'distribuir folgas',
     ],
     screen: { label: 'Abrir Escalas e Folgas', path: '/admin/escalas' },
     sections: [
@@ -49,12 +52,42 @@ export const ADMIN_SCHEDULE_ARTICLES: HelpArticle[] = [
         ],
       },
       {
+        id: 'equipe',
+        title: 'Montar a escala da equipe toda de uma vez',
+        paragraphs: [
+          'Para a mudança da lei, o caminho mais rápido é o botão Montar escala da equipe, no topo da tela (ou no aviso amarelo da escala 5x2). Ele monta a escala de todos com a mesma data de início e distribui o segundo dia de folga para a loja não ficar vazia em nenhum dia.',
+        ],
+        steps: [
+          {
+            title: 'Confira a data de início',
+            text: 'Já vem preenchida com a segunda-feira 14/12/2026, para a semana da mudança também ter 2 folgas.',
+          },
+          {
+            title: 'Confira o horário',
+            text: 'O horário de segunda a sexta e o de sábado vêm do horário da loja (Jornadas & Regras). Se a loja não abre no sábado, desmarque A loja abre no sábado: todos folgam sábado e domingo.',
+          },
+          {
+            title: 'Escolha como ficam as folgas',
+            text: 'Domingo + 1 dia fixo (cada pessoa folga sempre no mesmo dia), Domingo + 1 dia em rodízio (o segundo dia muda a cada semana, num ciclo de 2 semanas) ou Sábado e domingo para todos.',
+          },
+          {
+            title: 'Ajuste quem precisar',
+            text: 'O sistema sugere o 2º dia de folga de cada pessoa, espalhando a equipe pelos dias da semana. Troque o dia de quem pediu outro; Distribuir automaticamente refaz a sugestão. Desmarque quem não deve entrar agora (por exemplo, quem já tem escala própria: essas pessoas já vêm desmarcadas para nada ser trocado sem querer).',
+          },
+          {
+            title: 'Confira e publique',
+            text: 'A conferência mostra as horas por semana de cada um, quantas pessoas trabalham em cada dia e qualquer problema com as regras. Clique em Publicar escala: todos recebem a escala ao mesmo tempo, ou ninguém, se algo der errado.',
+          },
+        ],
+        tip: 'Quem folga num dia de semana e trabalha no sábado de 4 horas fica com 36 horas; quem folga no sábado fica com 40. O salário não muda em nenhum dos casos.',
+      },
+      {
         id: 'montar',
         title: 'Montar a escala de uma pessoa',
         steps: [
           {
             title: 'Clique em Montar escala',
-            text: 'O link fica embaixo do nome de cada colaborador na grade.',
+            text: 'O link fica embaixo do nome de cada colaborador na grade (Alterar escala, se a pessoa já tiver uma). Use para casos individuais, como um horário diferente.',
           },
           {
             title: 'Escolha a data de início',

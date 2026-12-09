@@ -62,7 +62,9 @@ import type {
   EmployeeScheduleDraftDto,
   MoveRestDayDto,
   PublishEmployeeScheduleDto,
+  PublishTeamScheduleDto,
   ShiftInputDto,
+  TeamScheduleDraftDto,
   UpdateWorkRegimeDto,
 } from './employee-schedule.dto.js';
 
@@ -135,6 +137,29 @@ export interface TeamScheduleView {
   regimeToday: string;
   employees: EmployeeScheduleRow[];
   coverage: DayCoverageView[];
+}
+
+/** Days shown by "Montar escala da equipe" (two weeks, enough for a 2-week rotation). */
+const TEAM_PREVIEW_DAYS = 14;
+
+export interface TeamDraftRow {
+  employeeId: string;
+  name: string;
+  /** The first two weeks, from the Monday of the start date. */
+  days: ScheduleCell[];
+  weeks: WeekTotal[];
+  issues: ComplianceIssue[];
+}
+
+export interface TeamDraftEvaluation {
+  effectiveDate: string;
+  employees: TeamDraftRow[];
+  coverage: DayCoverageView[];
+}
+
+interface TeamDraftItem {
+  employee: { id: string; name: string; createdAt: Date };
+  draft: EmployeeScheduleVersionInput;
 }
 
 interface CalendarData {
@@ -360,23 +385,7 @@ export class EmployeeSchedulesService {
       };
     });
 
-    const coverage = enumerateDates(from, to).map((businessDate) => {
-      const company = this.companyExpectation(calendar, businessDate);
-      const working = rows.filter((row) =>
-        row.days.some((day) => day.businessDate === businessDate && day.status === 'WORK'),
-      ).length;
-      const storeOpen =
-        company !== null &&
-        company.source !== 'HOLIDAY' &&
-        company.source !== 'CLOSED' &&
-        (company.isOpen || working > 0);
-      return {
-        businessDate,
-        working,
-        storeOpen,
-        belowMinimum: storeOpen && working < settings.minimumStaff,
-      };
-    });
+    const coverage = this.coverage(rows, calendar, enumerateDates(from, to), settings);
 
     return {
       from,
@@ -543,68 +552,176 @@ export class EmployeeSchedulesService {
     }
 
     const created = await this.prisma.$transaction(
-      async (tx) => {
-        const existing = await tx.employeeScheduleVersion.findUnique({
-          where: {
-            employeeId_effectiveDate: {
-              employeeId,
-              effectiveDate: businessDateToDatabaseDate(input.effectiveDate),
-            },
-          },
-          select: { id: true },
-        });
-        if (existing !== null) {
-          if (input.effectiveDate <= today) {
-            throw new ConflictException({
-              code: 'SCHEDULE_ALREADY_STARTED',
-              message:
-                'Já existe uma escala começando hoje para este colaborador. Escolha a partir de amanhã.',
-            });
-          }
-          // A future version that has not taken effect can still be replaced.
-          await tx.employeeScheduleDay.deleteMany({ where: { versionId: existing.id } });
-          await tx.employeeScheduleVersion.delete({ where: { id: existing.id } });
-        }
-
-        const version = await tx.employeeScheduleVersion.create({
-          data: {
-            employeeId,
-            effectiveDate: businessDateToDatabaseDate(draft.effectiveDate),
-            usesCompanySchedule: draft.usesCompanySchedule,
-            cycleWeeks: draft.cycleWeeks,
-            cycleAnchorDate: businessDateToDatabaseDate(draft.cycleAnchorDate),
-            note: input.note?.trim() || null,
-            createdById: actor.id,
-            days: { create: draft.days.map((day) => ({ ...day })) },
-          },
-          select: { id: true },
-        });
-
-        await this.audit.record(
-          {
-            actorId: actor.id,
-            action: AuditAction.EMPLOYEE_SCHEDULE_PUBLISHED,
-            targetType: AuditTargetType.EMPLOYEE_SCHEDULE,
-            targetId: version.id,
-            ...context,
-            afterState: {
-              employeeId,
-              employeeName: employee.name,
-              effectiveDate: draft.effectiveDate,
-              usesCompanySchedule: draft.usesCompanySchedule,
-              cycleWeeks: draft.cycleWeeks,
-              replacedFutureVersion: existing?.id ?? null,
-              confirmedIssues: errors.map((issue) => issue.message).join(' | ') || null,
-            },
-          },
-          tx,
-        );
-        return version;
-      },
+      (tx) =>
+        this.writeVersion(tx, {
+          actor,
+          employee,
+          draft,
+          note: input.note,
+          confirmedIssues: errors,
+          context,
+          today,
+        }),
       { isolationLevel: 'Serializable' },
     );
 
     return { id: created.id, ...evaluation };
+  }
+
+  /** Simulates the same escala start for several people at once (nothing is saved). */
+  public async previewTeam(input: TeamScheduleDraftDto): Promise<TeamDraftEvaluation> {
+    const { drafts: _drafts, ...evaluation } = await this.evaluateTeamDraft(input);
+    return evaluation;
+  }
+
+  /**
+   * "Montar escala da equipe": publishes one escala per person, all starting on the same date,
+   * in a single transaction — either everybody gets the new escala or nobody does.
+   */
+  public async publishTeam(
+    actor: AuthenticatedUser,
+    input: PublishTeamScheduleDto,
+    context: ClientContext,
+  ) {
+    const today = this.today();
+    if (input.effectiveDate < today) {
+      throw new BadRequestException({
+        code: 'SCHEDULE_IN_THE_PAST',
+        message:
+          'A escala só pode começar hoje ou numa data futura. O histórico de ponto já registrado não muda.',
+      });
+    }
+    const evaluation = await this.evaluateTeamDraft(input);
+    const errorsByEmployee = new Map(
+      evaluation.employees.map((row) => [
+        row.employeeId,
+        row.issues.filter((issue) => issue.severity === 'ERROR'),
+      ]),
+    );
+    const peopleWithErrors = evaluation.employees.filter(
+      (row) => (errorsByEmployee.get(row.employeeId) ?? []).length > 0,
+    );
+    if (peopleWithErrors.length > 0 && input.confirmIssues !== true) {
+      const details: Record<string, string[]> = {};
+      for (const row of peopleWithErrors) {
+        details[row.employeeId] = (errorsByEmployee.get(row.employeeId) ?? []).map(
+          (issue) => `${row.name}: ${issue.message}`,
+        );
+      }
+      throw new UnprocessableEntityException({
+        code: 'SCHEDULE_COMPLIANCE_ISSUES',
+        message: `${peopleWithErrors.length} ${peopleWithErrors.length === 1 ? 'pessoa tem' : 'pessoas têm'} problemas de jornada na escala. Revise ou confirme que deseja publicar assim.`,
+        details,
+      });
+    }
+
+    const batchId = randomUUID();
+    const drafts = new Map(evaluation.drafts.map((item) => [item.employee.id, item]));
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        const ids: string[] = [];
+        for (const entry of input.entries) {
+          const item = drafts.get(entry.employeeId)!;
+          const version = await this.writeVersion(tx, {
+            actor,
+            employee: item.employee,
+            draft: item.draft,
+            note: input.note,
+            confirmedIssues: errorsByEmployee.get(entry.employeeId) ?? [],
+            context,
+            today,
+            batchId,
+          });
+          ids.push(version.id);
+        }
+        return ids;
+      },
+      { isolationLevel: 'Serializable', maxWait: 5_000, timeout: 20_000 },
+    );
+
+    return {
+      batchId,
+      versionIds: created,
+      effectiveDate: input.effectiveDate,
+      employees: evaluation.employees,
+      coverage: evaluation.coverage,
+    };
+  }
+
+  private async writeVersion(
+    tx: Prisma.TransactionClient,
+    input: {
+      actor: AuthenticatedUser;
+      employee: { id: string; name: string };
+      draft: EmployeeScheduleVersionInput;
+      note: string | null | undefined;
+      confirmedIssues: readonly ComplianceIssue[];
+      context: ClientContext;
+      today: string;
+      /** Set when the version is part of a "Montar escala da equipe" publication. */
+      batchId?: string;
+    },
+  ): Promise<{ id: string }> {
+    const { actor, employee, draft, context } = input;
+    const existing = await tx.employeeScheduleVersion.findUnique({
+      where: {
+        employeeId_effectiveDate: {
+          employeeId: employee.id,
+          effectiveDate: businessDateToDatabaseDate(draft.effectiveDate),
+        },
+      },
+      select: { id: true },
+    });
+    if (existing !== null) {
+      if (draft.effectiveDate <= input.today) {
+        throw new ConflictException({
+          code: 'SCHEDULE_ALREADY_STARTED',
+          message:
+            input.batchId === undefined
+              ? 'Já existe uma escala começando hoje para este colaborador. Escolha a partir de amanhã.'
+              : `${employee.name} já tem uma escala começando hoje. Escolha a partir de amanhã.`,
+        });
+      }
+      // A future version that has not taken effect can still be replaced.
+      await tx.employeeScheduleDay.deleteMany({ where: { versionId: existing.id } });
+      await tx.employeeScheduleVersion.delete({ where: { id: existing.id } });
+    }
+
+    const version = await tx.employeeScheduleVersion.create({
+      data: {
+        employeeId: employee.id,
+        effectiveDate: businessDateToDatabaseDate(draft.effectiveDate),
+        usesCompanySchedule: draft.usesCompanySchedule,
+        cycleWeeks: draft.cycleWeeks,
+        cycleAnchorDate: businessDateToDatabaseDate(draft.cycleAnchorDate),
+        note: input.note?.trim() || null,
+        createdById: actor.id,
+        days: { create: draft.days.map((day) => ({ ...day })) },
+      },
+      select: { id: true },
+    });
+
+    await this.audit.record(
+      {
+        actorId: actor.id,
+        action: AuditAction.EMPLOYEE_SCHEDULE_PUBLISHED,
+        targetType: AuditTargetType.EMPLOYEE_SCHEDULE,
+        targetId: version.id,
+        ...context,
+        afterState: {
+          employeeId: employee.id,
+          employeeName: employee.name,
+          effectiveDate: draft.effectiveDate,
+          usesCompanySchedule: draft.usesCompanySchedule,
+          cycleWeeks: draft.cycleWeeks,
+          replacedFutureVersion: existing?.id ?? null,
+          confirmedIssues: input.confirmedIssues.map((issue) => issue.message).join(' | ') || null,
+          teamBatchId: input.batchId ?? null,
+        },
+      },
+      tx,
+    );
+    return version;
   }
 
   // ---------------------------------------------------------------- one-day changes
@@ -1095,6 +1212,114 @@ export class EmployeeSchedulesService {
     };
   }
 
+  private async evaluateTeamDraft(
+    input: TeamScheduleDraftDto,
+  ): Promise<TeamDraftEvaluation & { drafts: TeamDraftItem[] }> {
+    const seen = new Set<string>();
+    for (const entry of input.entries) {
+      if (seen.has(entry.employeeId)) {
+        throw new BadRequestException({
+          code: 'INVALID_SCHEDULE',
+          message: 'Um colaborador aparece duas vezes na escala da equipe.',
+        });
+      }
+      seen.add(entry.employeeId);
+    }
+
+    const employees = await this.prisma.user.findMany({
+      where: { role: UserRole.EMPLOYEE, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        employeeProfile: { select: { hireDate: true } },
+      },
+    });
+    const byId = new Map(employees.map((employee) => [employee.id, employee]));
+    const drafts: TeamDraftItem[] = input.entries.map((entry) => {
+      const employee = byId.get(entry.employeeId);
+      if (employee === undefined) {
+        throw new NotFoundException({
+          code: 'RESOURCE_NOT_FOUND',
+          message: 'Colaborador não encontrado ou desativado. Atualize a tela e tente de novo.',
+        });
+      }
+      try {
+        const draft = this.draftVersion({
+          effectiveDate: input.effectiveDate,
+          ...(entry.usesCompanySchedule === undefined
+            ? {}
+            : { usesCompanySchedule: entry.usesCompanySchedule }),
+          ...(entry.weeks === undefined ? {} : { weeks: entry.weeks }),
+        });
+        return { employee, draft };
+      } catch (error) {
+        if (error instanceof BadRequestException) {
+          const body = error.getResponse() as { code: string; message: string };
+          throw new BadRequestException({ ...body, message: `${employee.name}: ${body.message}` });
+        }
+        throw error;
+      }
+    });
+
+    const computeFrom = mondayOf(input.effectiveDate);
+    const computeTo = addDays(computeFrom, PREVIEW_WEEKS * 7 - 1);
+    const [settings, calendar] = await Promise.all([
+      this.getSettings(),
+      this.loadCalendar(
+        employees.map((employee) => employee.id),
+        computeFrom,
+        computeTo,
+      ),
+    ]);
+    // Each draft replaces a version on the same date and is followed by any later version.
+    for (const { employee, draft } of drafts) {
+      const layer = calendar.layers.get(employee.id) ?? { versions: [], overrides: [] };
+      calendar.layers.set(employee.id, {
+        versions: [
+          ...layer.versions.filter((version) => version.effectiveDate !== draft.effectiveDate),
+          draft,
+        ],
+        overrides: layer.overrides,
+      });
+    }
+
+    const rows = employees.map((employee) => ({
+      employee,
+      row: this.buildRow(
+        employee.id,
+        this.firstWorkDate(employee),
+        calendar,
+        computeFrom,
+        computeTo,
+        settings,
+      ),
+    }));
+    const shownTo = addDays(computeFrom, TEAM_PREVIEW_DAYS - 1);
+    const included = new Set(drafts.map((item) => item.employee.id));
+    return {
+      effectiveDate: input.effectiveDate,
+      employees: rows
+        .filter(({ employee }) => included.has(employee.id))
+        .sort((left, right) => left.employee.name.localeCompare(right.employee.name, 'pt-BR'))
+        .map(({ employee, row }) => ({
+          employeeId: employee.id,
+          name: employee.name,
+          days: row.days.filter((day) => day.businessDate <= shownTo),
+          weeks: row.weeks,
+          issues: row.issues.filter((issue) => issue.businessDate >= computeFrom),
+        })),
+      // Everybody counts for coverage, including people who keep their current escala.
+      coverage: this.coverage(
+        rows.map(({ row }) => row),
+        calendar,
+        enumerateDates(computeFrom, shownTo),
+        settings,
+      ),
+      drafts,
+    };
+  }
+
   private async loadCalendar(
     employeeIds: string[],
     from: string,
@@ -1204,6 +1429,32 @@ export class EmployeeSchedulesService {
       },
       { isolationLevel: 'RepeatableRead', maxWait: 5_000, timeout: 15_000 },
     );
+  }
+
+  /** How many people work on each date, and whether that is below the company minimum. */
+  private coverage(
+    rows: readonly { days: readonly ScheduleCell[] }[],
+    calendar: CalendarData,
+    dates: readonly string[],
+    settings: WorkRegimeSettings,
+  ): DayCoverageView[] {
+    return dates.map((businessDate) => {
+      const company = this.companyExpectation(calendar, businessDate);
+      const working = rows.filter((row) =>
+        row.days.some((day) => day.businessDate === businessDate && day.status === 'WORK'),
+      ).length;
+      const storeOpen =
+        company !== null &&
+        company.source !== 'HOLIDAY' &&
+        company.source !== 'CLOSED' &&
+        (company.isOpen || working > 0);
+      return {
+        businessDate,
+        working,
+        storeOpen,
+        belowMinimum: storeOpen && working < settings.minimumStaff,
+      };
+    });
   }
 
   private companyExpectation(
