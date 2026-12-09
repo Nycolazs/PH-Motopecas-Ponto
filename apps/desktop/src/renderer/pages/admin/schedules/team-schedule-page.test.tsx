@@ -9,7 +9,15 @@ import { useAuth } from '../../../auth/use-auth.js';
 import { ToastProvider } from '../../../components/toast-context.js';
 import { adminSession, createBridge, jsonResponse } from '../../../test/fixtures.js';
 import { TeamSchedulePage } from './team-schedule-page.js';
-import { addDays, hoursLabel, minuteToTime, mondayOf, timeToMinute } from './schedule-ui.js';
+import { businessDateFromInstant } from '../../../lib/business-date.js';
+import {
+  addDays,
+  dayMonth,
+  hoursLabel,
+  minuteToTime,
+  mondayOf,
+  timeToMinute,
+} from './schedule-ui.js';
 
 const EMPLOYEE_ID = 'b0b1a6b9-8d98-48db-be01-8a1d7b8ab75f';
 const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -316,5 +324,76 @@ describe('TeamSchedulePage', () => {
     expect(
       await within(dialog).findByRole('button', { name: 'Publicar escala de 1 colaborador' }),
     ).toBeInTheDocument();
+  });
+
+  it('asks again to accept the problems after the escala changes', async () => {
+    const calls = installFetch();
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes('/employee-schedules/team/preview')) {
+        const body = JSON.parse(String(init?.body)) as Parameters<typeof teamPreview>[0];
+        calls.bodies.preview = body;
+        const preview = teamPreview(body);
+        preview.employees[0]!.issues = [
+          {
+            code: 'WEEKLY_HOURS_EXCEEDED',
+            severity: 'ERROR',
+            businessDate: body.effectiveDate,
+            message: 'Passa do limite semanal.',
+          },
+        ] as never;
+        return Promise.resolve(jsonResponse(preview));
+      }
+      return base(input, init);
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Maria das Dores');
+    await user.click(screen.getAllByRole('button', { name: 'Montar escala da equipe' })[0]!);
+    const dialog = await screen.findByRole('dialog');
+    const accept = await within(dialog).findByRole('checkbox', { name: /Entendo os problemas/ });
+    const publish = within(dialog).getByRole('button', {
+      name: 'Publicar escala de 1 colaborador',
+    });
+    expect(publish).toBeDisabled();
+    await user.click(accept);
+    await waitFor(() => expect(publish).toBeEnabled());
+
+    await user.selectOptions(
+      within(dialog).getByLabelText('2º dia de folga de Maria das Dores'),
+      'THURSDAY',
+    );
+    expect(
+      await within(dialog).findByRole('checkbox', { name: /Entendo os problemas/ }),
+    ).not.toBeChecked();
+    expect(publish).toBeDisabled();
+  });
+
+  it('prints this week and the next one for the notice board', async () => {
+    installFetch();
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Maria das Dores');
+    await user.click(screen.getByRole('button', { name: 'Imprimir escala' }));
+
+    const sheet = await screen.findByTestId('schedule-print');
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(document.documentElement).toHaveClass('printing-schedule');
+    const pages = sheet.querySelectorAll('section');
+    expect(pages).toHaveLength(2);
+    const monday = mondayOf(businessDateFromInstant());
+    expect(
+      within(sheet).getByText(new RegExp(`Semana de ${dayMonth(monday)}`)),
+    ).toBeInTheDocument();
+    expect(within(pages[0] as HTMLElement).getByText('Maria das Dores')).toBeInTheDocument();
+    expect(within(pages[0] as HTMLElement).getAllByText('Folga')).toHaveLength(2);
+    expect(within(pages[0] as HTMLElement).getAllByText('08:00–17:00')).toHaveLength(5);
+    expect(within(pages[0] as HTMLElement).getAllByText('almoço 12:00–13:00')).toHaveLength(5);
+
+    window.dispatchEvent(new Event('afterprint'));
+    await waitFor(() => expect(screen.queryByTestId('schedule-print')).not.toBeInTheDocument());
+    expect(document.documentElement).not.toHaveClass('printing-schedule');
   });
 });

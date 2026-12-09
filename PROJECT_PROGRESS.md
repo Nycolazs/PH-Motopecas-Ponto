@@ -10,7 +10,7 @@ HR evolution (HR-0 to HR-9) delivered. Current work: escala 5x2 go-live for PH M
 
 ## Last Updated
 
-2026-12-08 America/Sao_Paulo (night)
+2026-12-09 America/Sao_Paulo (morning)
 
 ## Active HR Implementation
 
@@ -21,7 +21,11 @@ HR evolution (HR-0 to HR-9) delivered. Current work: escala 5x2 go-live for PH M
   - Painel Operacional: the "Não iniciados" tab now uses the same rule as the "Ausentes" card (folga, holiday, vacation, abono and atestado are not "not started"); it counted 13 instead of 10 on a simulated Monday.
   - Simulated Monday 14/12 10:00 on the production copy (API with a shifted clock, browser clock installed): people on folga show "Folga" with 0 h expected, the others 8 h; dashboard 10 absent of 13.
   - Help: guide `escalas-e-folgas` gained the section "Montar a escala da equipe toda de uma vez".
-  - Not done (needs the owner): deploy, desktop release with the "Minha escala" card, registering national holidays in production (Natal is missing), confirming the store hours and the collective-agreement answer.
+  - 2026-12-09, after an independent code review: "Montar escala da equipe" now also replaces the person's later versions that have not started (preview and publish follow the same rule; audited as `replacedLaterVersions`), so the escala the admin checked is the one that stays in force; the "Entendo os problemas" confirmation is cleared whenever the draft changes; the assistant waits for the store hours and warns when they cannot be read; schedule publications retry serialization conflicts (`withSerializableRetry`); the help tip no longer assumes one store's Saturday.
+  - **Imprimir escala** (new): prints the week shown and the next one, one A4 landscape page per week (shift, lunch, folga, holiday name, swaps/adjustments, weekly hours), for the notice board or "Salvar como PDF". Checked with headless Chrome on the production copy: 13 people fit on one page per week.
+  - Release prepared, not tagged: workspace version 0.1.13. Branches prepared locally, not pushed: `develop` (fast-forward) and `clientes/ph-motopecas` (merge of `develop`, brand-only difference); `deploy/ph-motopecas/README.md` has the exact server switch and rollback steps.
+  - Deploy rehearsal: both Docker images of `clientes/ph-motopecas` build; the web image serves the title "PH-Ponto · PH Motopeças" (the auto-deploy health check passes); migration applied again on a fresh production dump (09/12 07:48). Running the API image was not possible locally: the Mac disk filled up during the build (Colima data disk I/O errors, recovered by restarting Colima and removing the rehearsal images).
+  - Not done (needs the owner): deploy, tagging v0.1.13, registering national holidays in production (Natal is missing), confirming the store hours, rest-day choices and the collective-agreement answer.
 
 - **Escala 5x2 / end of 6x1 — branch `feat/escala-5x2` (2026-10-31, not merged)**:
   - Study of EC 141/2026 (42 h with two rest days from the transition start, 40 h one year later, no salary cut; without a collective agreement the 42 h stage is effectively 40 h) and the store rules that still apply (11 h between days, breaks, Sunday rest in commerce). Full analysis, data model, API, screens, worked example for PH Motopeças, rollout and open decisions in `docs/escala-5x2.md`.
