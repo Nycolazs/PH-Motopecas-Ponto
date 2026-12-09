@@ -6,13 +6,22 @@ Completed — Full HR Evolution (Phases HR-0 through HR-9) delivered and verifie
 
 ## Overall Status
 
-COMPLETED — HR evolution in active local development on `feat/hr-evolution`. Phases HR-0, HR-1, HR-2, HR-3, HR-4, HR-5, HR-6, HR-7, HR-8, and HR-9 fully implemented, integrated, verified, and documented.
+HR evolution (HR-0 to HR-9) delivered. Current work: escala 5x2 go-live for PH Motopeças on Monday 2026-12-14 (branch `feat/escala-transicao`, local only). Production still deploys `main` (0.1.12); the escala exists only in `develop` / `clientes/ph-motopecas` (see `docs/clientes.md`).
 
 ## Last Updated
 
-2026-10-09 America/Sao_Paulo (evening)
+2026-12-08 America/Sao_Paulo (night)
 
 ## Active HR Implementation
+
+- **Escala 5x2 go-live preparation — branch `feat/escala-transicao` from `develop` (2026-12-08, local only, not pushed or deployed)**:
+  - Rehearsal on a copy of production (read-only `pg_dump` of the server, restored locally): migration `20261106120000_employee_schedules` applies cleanly over the 0.1.12 schema; 13 active employees, all on 6x1 (Mon–Fri 08–17, Sat 08–12, 44 h); the grid flags every one of them for the week of 14/12 (1 folga, 44 h > 40 h).
+  - **Blocker fixed — installed desktop apps**: 0.1.12 validates `expectationSource` against a closed list of 5 values. With an escala the API answered `EMPLOYEE_SCHEDULE`/`SCHEDULE_OVERRIDE`, and the 0.1.12 employee home showed only "Resposta inesperada do servidor" (no punch button; the punch response carries the same summary). Reproduced by running the 0.1.12 renderer (worktree of `main`) against the new API. The API now reports the escala layers as `WEEKLY_SCHEDULE` (`toPublicExpectationSource`, `attendance.view.ts`); hours, status and the "Folga" label still come from the escala. After the fix the 0.1.12 app punches and shows history normally, and all 23 admin screens of 0.1.12 load without errors.
+  - **Montar escala da equipe** (new): `POST /employee-schedules/team/preview` and `/team/publish` (ADMIN). Same start date for everyone, one entry per person; preview returns hours/issues per person plus store coverage (whole team, 2 weeks); publish is one Serializable transaction (all or nothing), refuses compliance errors unless confirmed (details per person), replaces versions that have not started, audits each version with a shared `teamBatchId`. UI: "Montar escala da equipe" button (header and transition banner) → date (defaults to 14/12/2026), store hours as defaults (Mon–Fri and Saturday, read from the company schedule), model (Domingo + 1 dia fixo / em rodízio de 2 semanas / Sábado e domingo), 2º dia de folga suggested with `suggestRestDays` (balanced over Mon–Sat; rotation moves half a week), per-person override, people who already have their own escala left out unless ticked, live check (hours, coverage, issues) and publish.
+  - Painel Operacional: the "Não iniciados" tab now uses the same rule as the "Ausentes" card (folga, holiday, vacation, abono and atestado are not "not started"); it counted 13 instead of 10 on a simulated Monday.
+  - Simulated Monday 14/12 10:00 on the production copy (API with a shifted clock, browser clock installed): people on folga show "Folga" with 0 h expected, the others 8 h; dashboard 10 absent of 13.
+  - Help: guide `escalas-e-folgas` gained the section "Montar a escala da equipe toda de uma vez".
+  - Not done (needs the owner): deploy, desktop release with the "Minha escala" card, registering national holidays in production (Natal is missing), confirming the store hours and the collective-agreement answer.
 
 - **Escala 5x2 / end of 6x1 — branch `feat/escala-5x2` (2026-10-31, not merged)**:
   - Study of EC 141/2026 (42 h with two rest days from the transition start, 40 h one year later, no salary cut; without a collective agreement the 42 h stage is effectively 40 h) and the store rules that still apply (11 h between days, breaks, Sunday rest in commerce). Full analysis, data model, API, screens, worked example for PH Motopeças, rollout and open decisions in `docs/escala-5x2.md`.
