@@ -265,6 +265,15 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
         .expect(200);
     const wednesday = await day('2026-12-09');
     expect(wednesday.body).toMatchObject({ expectedMinutes: 0, status: 'DAY_OFF' });
+    // Desktop apps up to 0.1.12 only accept the old sources: the escala is reported as the
+    // weekly schedule it replaces, otherwise their whole screen (and punches) would fail.
+    expect(wednesday.body.expectationSource).toBe('WEEKLY_SCHEDULE');
+    const today = await asEmployee(http().get('/attendance/today')).expect(200);
+    expect(today.body).toMatchObject({
+      businessDate: '2026-12-21',
+      expectedMinutes: 480,
+      expectationSource: 'WEEKLY_SCHEDULE',
+    });
     const saturday = await day('2026-12-12');
     expect(saturday.body.expectedMinutes).toBe(480); // the store's Saturday is 4 h
     const colleagueSaturday = await asAdmin(http().get(`/attendance/employees/${colleagueId}/day`))
@@ -280,7 +289,11 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
     const folga = row.days.find(
       (item: { businessDate: string }) => item.businessDate === '2026-12-09',
     );
-    expect(folga).toMatchObject({ status: 'DAY_OFF', expectedMinutes: 0 });
+    expect(folga).toMatchObject({
+      status: 'DAY_OFF',
+      expectedMinutes: 0,
+      expectationSource: 'WEEKLY_SCHEDULE',
+    });
   });
 
   it('moves a rest day (troca de folga), then cancels it', async () => {
@@ -449,5 +462,182 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
     expect(grid.body.settings.minimumStaff).toBe(2);
     // With an agreement the transition allows 42 h.
     expect(grid.body.employees[0].weeks[0].weeklyLimitMinutes).toBe(42 * 60);
+  });
+
+  describe('Montar escala da equipe', () => {
+    const teamDraft = (rest: Record<string, Weekday[]>, effectiveDate = '2026-12-28') => ({
+      effectiveDate,
+      entries: Object.entries(rest).map(([id, days]) => ({ employeeId: id, weeks: [week(days)] })),
+    });
+
+    it('previews everybody together with the store coverage', async () => {
+      const preview = await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send(
+          teamDraft({
+            [employeeId]: [Weekday.WEDNESDAY, Weekday.SUNDAY],
+            [colleagueId]: [Weekday.SATURDAY, Weekday.SUNDAY],
+          }),
+        )
+        .expect(201);
+      expect(preview.body.employees.map((row: { name: string }) => row.name)).toEqual([
+        'Ana Escala',
+        'Bruno Equipe',
+      ]);
+      for (const row of preview.body.employees) {
+        expect(row.days).toHaveLength(14);
+        expect(row.weeks[0]).toMatchObject({ plannedMinutes: 40 * 60, restDays: 2 });
+        expect(row.issues.filter((i: { severity: string }) => i.severity === 'ERROR')).toEqual([]);
+      }
+      const coverageOf = (date: string) =>
+        preview.body.coverage.find((day: { businessDate: string }) => day.businessDate === date);
+      expect(preview.body.coverage).toHaveLength(14);
+      expect(coverageOf('2026-12-28')).toMatchObject({ working: 2, storeOpen: true });
+      expect(coverageOf('2026-12-30')).toMatchObject({ working: 1, storeOpen: true }); // Ana off
+      expect(coverageOf('2027-01-02')).toMatchObject({ working: 1, storeOpen: true }); // Bruno off
+      expect(coverageOf('2027-01-03')).toMatchObject({ working: 0, storeOpen: false });
+      // Nothing is saved by a preview.
+      expect(await prisma.employeeScheduleVersion.count()).toBe(0);
+    });
+
+    it('publishes all or nothing, and replaces versions that have not started', async () => {
+      // Bruno keeps the 6x1: the whole publication is refused and nobody gets an escala.
+      const refused = await asAdmin(http().post('/employee-schedules/team/publish'))
+        .send(
+          teamDraft({
+            [employeeId]: [Weekday.WEDNESDAY, Weekday.SUNDAY],
+            [colleagueId]: [Weekday.SUNDAY],
+          }),
+        )
+        .expect(422);
+      expect(refused.body.code).toBe('SCHEDULE_COMPLIANCE_ISSUES');
+      expect(refused.body.message).toContain('1 pessoa tem problemas');
+      expect(JSON.stringify(refused.body.details)).toContain('Bruno Equipe:');
+      expect(await prisma.employeeScheduleVersion.count()).toBe(0);
+
+      const draft = teamDraft({
+        [employeeId]: [Weekday.WEDNESDAY, Weekday.SUNDAY],
+        [colleagueId]: [Weekday.SATURDAY, Weekday.SUNDAY],
+      });
+      const published = await asAdmin(http().post('/employee-schedules/team/publish'))
+        .send({ ...draft, note: 'Escala 5x2 da equipe' })
+        .expect(201);
+      expect(published.body.versionIds).toHaveLength(2);
+      const versions = await prisma.employeeScheduleVersion.findMany({
+        select: { employeeId: true, effectiveDate: true, note: true },
+      });
+      expect(versions).toHaveLength(2);
+      expect(versions.every((version) => version.note === 'Escala 5x2 da equipe')).toBe(true);
+      const audits = await prisma.auditLog.findMany({
+        where: { action: 'EMPLOYEE_SCHEDULE_PUBLISHED' },
+        select: { afterState: true, actorId: true },
+      });
+      expect(audits).toHaveLength(2);
+      const batchIds = new Set(
+        audits.map((audit) => (audit.afterState as { teamBatchId: string }).teamBatchId),
+      );
+      expect([...batchIds]).toEqual([published.body.batchId]);
+      expect(audits.every((audit) => audit.actorId === adminId)).toBe(true);
+
+      // Publishing again for the same future date replaces the versions instead of duplicating.
+      await asAdmin(http().post('/employee-schedules/team/publish'))
+        .send(
+          teamDraft({
+            [employeeId]: [Weekday.MONDAY, Weekday.SUNDAY],
+            [colleagueId]: [Weekday.FRIDAY, Weekday.SUNDAY],
+          }),
+        )
+        .expect(201);
+      expect(await prisma.employeeScheduleVersion.count()).toBe(2);
+      const grid = await team('2026-12-28', '2027-01-03').expect(200);
+      const statusOf = (name: string, date: string) =>
+        grid.body.employees
+          .find((row: { name: string }) => row.name === name)
+          .days.find((day: { businessDate: string }) => day.businessDate === date).status;
+      expect(statusOf('Ana Escala', '2026-12-28')).toBe('REST');
+      expect(statusOf('Bruno Equipe', '2027-01-01')).toBe('REST');
+      expect(statusOf('Ana Escala', '2026-12-30')).toBe('WORK');
+    });
+
+    it('replaces later escalas that have not started, in the preview and when publishing', async () => {
+      // Ana already had her own escala planned from 04/01 (folga on Monday).
+      await asAdmin(http().post(`/employee-schedules/${employeeId}/versions`))
+        .send({ effectiveDate: '2027-01-04', weeks: [week([Weekday.MONDAY, Weekday.SUNDAY])] })
+        .expect(201);
+      const draft = teamDraft({ [employeeId]: [Weekday.WEDNESDAY, Weekday.SUNDAY] });
+
+      const preview = await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send(draft)
+        .expect(201);
+      const previewStatus = (date: string) =>
+        preview.body.employees[0].days.find(
+          (day: { businessDate: string }) => day.businessDate === date,
+        ).status;
+      expect(previewStatus('2027-01-04')).toBe('WORK'); // the team escala, not the old plan
+      expect(previewStatus('2027-01-06')).toBe('REST');
+
+      await asAdmin(http().post('/employee-schedules/team/publish')).send(draft).expect(201);
+      const versions = await prisma.employeeScheduleVersion.findMany({
+        where: { employeeId },
+        select: { effectiveDate: true },
+      });
+      expect(versions.map((version) => version.effectiveDate.toISOString().slice(0, 10))).toEqual([
+        '2026-12-28',
+      ]);
+      const audit = await prisma.auditLog.findFirst({
+        where: { action: 'EMPLOYEE_SCHEDULE_PUBLISHED', targetId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        select: { afterState: true },
+      });
+      expect(
+        (audit?.afterState as { replacedLaterVersions: string | null }).replacedLaterVersions,
+      ).toEqual(expect.any(String));
+      const grid = await team('2027-01-04', '2027-01-10').expect(200);
+      const ana = grid.body.employees.find((row: { name: string }) => row.name === 'Ana Escala');
+      const status = (date: string) =>
+        ana.days.find((day: { businessDate: string }) => day.businessDate === date).status;
+      expect(status('2027-01-04')).toBe('WORK');
+      expect(status('2027-01-06')).toBe('REST');
+    });
+
+    it('refuses duplicates, unknown or inactive people, past dates and employees', async () => {
+      const both = [Weekday.WEDNESDAY, Weekday.SUNDAY];
+      const duplicate = await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send({
+          effectiveDate: '2026-12-28',
+          entries: [
+            { employeeId, weeks: [week(both)] },
+            { employeeId, weeks: [week(both)] },
+          ],
+        })
+        .expect(400);
+      expect(duplicate.body.message).toContain('duas vezes');
+
+      await prisma.user.update({ where: { id: colleagueId }, data: { isActive: false } });
+      await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send(teamDraft({ [colleagueId]: both }))
+        .expect(404);
+      await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send(teamDraft({ [adminId]: both }))
+        .expect(404);
+
+      const invalidShift = await asAdmin(http().post('/employee-schedules/team/preview'))
+        .send({
+          effectiveDate: '2026-12-28',
+          entries: [{ employeeId, weeks: [week(WEEKDAYS)] }],
+        })
+        .expect(400);
+      expect(invalidShift.body.message).toContain('Ana Escala:');
+
+      await asAdmin(http().post('/employee-schedules/team/publish'))
+        .send(teamDraft({ [employeeId]: both }, '2026-12-20'))
+        .expect(400);
+      await asEmployee(http().post('/employee-schedules/team/publish'))
+        .send(teamDraft({ [employeeId]: both }))
+        .expect(403);
+      await asEmployee(http().post('/employee-schedules/team/preview'))
+        .send(teamDraft({ [employeeId]: both }))
+        .expect(403);
+      expect(await prisma.employeeScheduleVersion.count()).toBe(0);
+    });
   });
 });

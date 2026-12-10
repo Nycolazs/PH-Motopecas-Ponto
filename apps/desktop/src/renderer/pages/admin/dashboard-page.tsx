@@ -25,6 +25,7 @@ import { StatusBadge } from '../../components/status-badge.js';
 import { formatDateBR, formatDisplayName } from '../../lib/format.js';
 import { formatMinutesDuration } from '@ph-ponto/shared';
 import { HelpHint } from '../../help/help-hint.js';
+import { isNotStarted } from './dashboard-filters.js';
 
 export { formatDisplayName };
 
@@ -78,13 +79,13 @@ export function AdminDashboardPage(): React.JSX.Element {
   const allEmployees = overview?.employees ?? [];
   const workingCount = allEmployees.filter((e) => e.workState === 'WORKING').length;
   const lunchCount = allEmployees.filter((e) => e.workState === 'LUNCH').length;
-  const notStartedCount = allEmployees.filter((e) => e.workState === 'NOT_STARTED').length;
+  const notStartedCount = allEmployees.filter(isNotStarted).length;
   const incompleteFilterCount = allEmployees.filter((e) => e.status === 'INCOMPLETE').length;
 
   const filteredEmployees = allEmployees.filter((emp) => {
     if (statusFilter === 'WORKING' && emp.workState !== 'WORKING') return false;
     if (statusFilter === 'LUNCH' && emp.workState !== 'LUNCH') return false;
-    if (statusFilter === 'NOT_STARTED' && emp.workState !== 'NOT_STARTED') return false;
+    if (statusFilter === 'NOT_STARTED' && !isNotStarted(emp)) return false;
     if (statusFilter === 'INCOMPLETE' && emp.status !== 'INCOMPLETE') return false;
 
     if (searchQuery.trim()) {

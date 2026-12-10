@@ -1783,3 +1783,111 @@ a.button,
     break-after: auto;
   }
 }
+
+/* ==========================================================================
+   PRINTED TEAM ESCALA ("Imprimir escala")
+   ========================================================================== */
+#schedule-print-root {
+  display: none;
+}
+
+@page schedule-sheet {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  html.printing-schedule body > *:not(#schedule-print-root) {
+    display: none !important;
+  }
+
+  html.printing-schedule #schedule-print-root {
+    display: block;
+    page: schedule-sheet;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 9.5pt;
+  }
+
+  #schedule-print-root .schedule-print-page {
+    break-after: page;
+  }
+
+  #schedule-print-root .schedule-print-page:last-child {
+    break-after: auto;
+  }
+
+  #schedule-print-root .schedule-print-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4mm;
+    font-size: 13pt;
+  }
+
+  #schedule-print-root table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  #schedule-print-root th,
+  #schedule-print-root td {
+    border: 1px solid #94a3b8;
+    padding: 1mm 0.8mm;
+    text-align: center;
+    vertical-align: middle;
+  }
+
+  #schedule-print-root thead th {
+    background: #e2e8f0;
+  }
+
+  #schedule-print-root thead th:first-child {
+    width: 20%;
+  }
+
+  #schedule-print-root tr {
+    break-inside: avoid;
+  }
+
+  #schedule-print-root tbody th {
+    text-align: left;
+    font-weight: 600;
+  }
+
+  #schedule-print-root .schedule-print-main {
+    display: block;
+    font-weight: 600;
+  }
+
+  #schedule-print-root .schedule-print-detail {
+    display: block;
+    white-space: nowrap;
+    font-size: 7pt;
+    color: #475569;
+  }
+
+  #schedule-print-root td.schedule-print-rest {
+    background: #e2e8f0;
+  }
+
+  #schedule-print-root td.schedule-print-holiday,
+  #schedule-print-root td.schedule-print-vacation {
+    background: #f1f5f9;
+  }
+
+  #schedule-print-root thead th:last-child {
+    width: 6%;
+  }
+
+  #schedule-print-root .schedule-print-hours {
+    font-weight: 600;
+  }
+
+  #schedule-print-root .schedule-print-footer {
+    margin-top: 3mm;
+    font-size: 8pt;
+    color: #475569;
+  }
+}

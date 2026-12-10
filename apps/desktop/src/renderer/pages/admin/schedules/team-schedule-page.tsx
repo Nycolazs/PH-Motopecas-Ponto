@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Info,
   Loader2,
+  Printer,
   Settings2,
   Users,
   WandSparkles,
@@ -25,6 +26,7 @@ import { NationalHolidaysNotice } from '../../../components/national-holidays-no
 import { PageHeader } from '../../../components/page-header.js';
 import { businessDateFromInstant } from '../../../lib/business-date.js';
 import { formatDisplayName } from '../../../lib/format.js';
+import { useCompanyName } from '../../../lib/use-company-name.js';
 import { DayActionModal } from './day-action-modal.js';
 import { ScheduleEditorModal, STANDARD_SHIFT, type DefaultShift } from './schedule-editor-modal.js';
 import {
@@ -36,6 +38,9 @@ import {
   ScheduleCellChip,
   WEEKDAY_SHORT,
 } from './schedule-ui.js';
+import { TeamScheduleModal } from './team-schedule-modal.js';
+import { storeShifts } from './team-schedule-plan.js';
+import { TeamSchedulePrint } from './team-schedule-print.js';
 import { WorkRegimeModal } from './work-regime-modal.js';
 
 /** First business day of the EC 141 transition (two rest days per week). */
@@ -75,12 +80,27 @@ export function TeamSchedulePage(): React.JSX.Element {
     null,
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const companyName = useCompanyName();
 
   // Two weeks are loaded so a rest day can be moved into the next week.
   const query = useQuery({
     queryKey: ['team-schedule', weekStart],
     queryFn: () => api.getTeamSchedule(weekStart, addDays(weekStart, 13)),
   });
+
+  // Store hours: the defaults of "Montar escala da equipe".
+  const storeSchedules = useQuery({
+    queryKey: ['schedules', 'store-hours'],
+    queryFn: () => api.getSchedules({ limit: 50 }),
+    staleTime: 5 * 60_000,
+  });
+  const teamSuggestedDate = today < TRANSITION_START ? TRANSITION_MONDAY : undefined;
+  const teamShifts = storeShifts(
+    storeSchedules.data?.items ?? [],
+    teamSuggestedDate ?? addDays(mondayOf(today), 7),
+  );
 
   const data = query.data;
   const visibleDates = useMemo(
@@ -111,14 +131,26 @@ export function TeamSchedulePage(): React.JSX.Element {
           text: 'Cada linha é uma pessoa. Clique em um dia para trocar a folga ou mudar só aquele dia; use Montar escala para definir a semana dela.',
         }}
         actions={
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            <Settings2 className="h-4 w-4" aria-hidden="true" />
-            Regras da empresa
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Settings2 className="h-4 w-4" aria-hidden="true" />
+              Regras da empresa
+            </button>
+            <button
+              type="button"
+              // The store hours are the assistant's defaults: wait for them (an error still opens it).
+              disabled={!data || rows.length === 0 || storeSchedules.isPending}
+              onClick={() => setTeamOpen(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              Montar escala da equipe
+            </button>
+          </div>
         }
       />
 
@@ -131,9 +163,19 @@ export function TeamSchedulePage(): React.JSX.Element {
             <strong className="block">Escala 5x2 obrigatória a partir de 15/12/2026</strong>
             Cada pessoa passa a ter 2 folgas por semana. {pendingTransition}{' '}
             {pendingTransition === 1 ? 'colaborador ainda não tem' : 'colaboradores ainda não têm'}{' '}
-            escala a partir dessa data. Use <strong>Montar escala</strong> na linha de cada um: a
-            data já vem preenchida com a segunda-feira 14/12/2026, para a semana da mudança ter 2
-            folgas.
+            escala a partir dessa data. Use <strong>Montar escala da equipe</strong> para definir
+            todos de uma vez (o sistema distribui a segunda folga), ou{' '}
+            <strong>Montar escala</strong> na linha de cada um. A data já vem preenchida com a
+            segunda-feira 14/12/2026, para a semana da mudança ter 2 folgas.
+            <button
+              type="button"
+              disabled={!data || storeSchedules.isPending}
+              onClick={() => setTeamOpen(true)}
+              className="mt-2 flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              Montar escala da equipe
+            </button>
           </div>
         </div>
       )}
@@ -170,10 +212,22 @@ export function TeamSchedulePage(): React.JSX.Element {
           )}
         </div>
         {data && (
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Regra em vigor nesta semana:{' '}
-            <strong>{rows[0]?.weeks[0]?.regimeLabel ?? data.regimeToday}</strong>
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Regra em vigor nesta semana:{' '}
+              <strong>{rows[0]?.weeks[0]?.regimeLabel ?? data.regimeToday}</strong>
+            </span>
+            <button
+              type="button"
+              disabled={rows.length === 0 || printing}
+              onClick={() => setPrinting(true)}
+              title="Imprime esta semana e a seguinte, uma por página (também dá para salvar em PDF)"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Imprimir escala
+            </button>
+          </div>
         )}
       </div>
 
@@ -410,6 +464,27 @@ export function TeamSchedulePage(): React.JSX.Element {
         cell={dayAction?.cell ?? null}
         otherDays={dayAction?.row.days ?? []}
       />
+      {data && printing && (
+        <TeamSchedulePrint
+          companyName={companyName}
+          rows={rows}
+          weekStarts={[weekStart, addDays(weekStart, 7)]}
+          generatedAt={new Date()}
+          onDone={() => setPrinting(false)}
+        />
+      )}
+      {data && teamOpen && (
+        <TeamScheduleModal
+          isOpen={teamOpen}
+          onClose={() => setTeamOpen(false)}
+          rows={rows}
+          minimumStaff={data.settings.minimumStaff}
+          weekdayShift={teamShifts.weekdayShift}
+          saturdayShift={teamShifts.saturdayShift}
+          suggestedDate={teamSuggestedDate}
+          storeHoursKnown={storeSchedules.isSuccess}
+        />
+      )}
       {data && (
         <WorkRegimeModal
           isOpen={settingsOpen}

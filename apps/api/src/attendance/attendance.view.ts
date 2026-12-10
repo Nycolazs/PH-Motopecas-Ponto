@@ -4,7 +4,6 @@ import {
   ATTENDANCE_PUNCH_KINDS,
   ATTENDANCE_STATUSES,
   CALENDAR_STATUSES,
-  EXPECTATION_SOURCES,
   PROVISIONAL_WORK_STATES,
   type AttendancePeriodSummary,
   type AttendanceIntegrityIssue,
@@ -15,6 +14,22 @@ import {
   type PunchChronology,
   type WorkedInterval,
 } from '@ph-ponto/shared';
+
+/**
+ * Expectation sources understood by every installed desktop app. Apps up to 0.1.12 validate
+ * `expectationSource` against this closed list and reject the whole response otherwise, which
+ * would break the employee's screen (and the answer to a punch) as soon as an escala exists.
+ * The escala layers are therefore reported as the weekly schedule they replace; the day's
+ * hours, status and "Folga" label already carry the escala itself.
+ */
+export const PUBLIC_EXPECTATION_SOURCES = [
+  'WEEKLY_SCHEDULE',
+  'HOLIDAY',
+  'CLOSED',
+  'SPECIAL_HOURS',
+  'VACATION',
+] as const;
+export type PublicExpectationSource = (typeof PUBLIC_EXPECTATION_SOURCES)[number];
 
 export interface PublicPunchChronology extends Omit<PunchChronology, 'integrityIssues'> {
   integrityIssues: Omit<AttendanceIntegrityIssue, 'message'>[];
@@ -125,8 +140,8 @@ export class DailyAttendanceViewDto {
   @ApiProperty({ minimum: 0 })
   public correctionCount!: number;
 
-  @ApiProperty({ enum: EXPECTATION_SOURCES })
-  public expectationSource!: DailyAttendanceSummary['expectation']['source'];
+  @ApiProperty({ enum: PUBLIC_EXPECTATION_SOURCES })
+  public expectationSource!: PublicExpectationSource;
 
   @ApiPropertyOptional({ enum: CALENDAR_STATUSES, nullable: true })
   public calendarStatus!: DailyAttendanceSummary['expectation']['calendarStatus'];
@@ -477,6 +492,14 @@ export class TimesheetReportViewDto {
   public totals!: AttendancePeriodSummary;
 }
 
+export function toPublicExpectationSource(
+  source: DailyAttendanceSummary['expectation']['source'],
+): PublicExpectationSource {
+  return (PUBLIC_EXPECTATION_SOURCES as readonly string[]).includes(source)
+    ? (source as PublicExpectationSource)
+    : 'WEEKLY_SCHEDULE';
+}
+
 export function toDailyAttendanceView(summary: DailyAttendanceSummary): DailyAttendanceViewDto {
   return {
     businessDate: summary.businessDate,
@@ -489,7 +512,7 @@ export function toDailyAttendanceView(summary: DailyAttendanceSummary): DailyAtt
     punchCount: summary.punchCount,
     completedIntervalCount: summary.completedIntervalCount,
     correctionCount: summary.correctionCount,
-    expectationSource: summary.expectation.source,
+    expectationSource: toPublicExpectationSource(summary.expectation.source),
     calendarStatus: summary.expectation.calendarStatus,
     exceptionName: summary.expectation.exceptionName,
     chronology: {

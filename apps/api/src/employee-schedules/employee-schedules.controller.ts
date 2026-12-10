@@ -22,8 +22,10 @@ import {
   EmployeeScheduleDraftDto,
   MoveRestDayDto,
   PublishEmployeeScheduleDto,
+  PublishTeamScheduleDto,
   RevokeScheduleOverrideDto,
   ScheduleRangeQueryDto,
+  TeamScheduleDraftDto,
   UpdateWorkRegimeDto,
 } from './employee-schedule.dto.js';
 import { EmployeeSchedulesService } from './employee-schedules.service.js';
@@ -60,6 +62,27 @@ export class EmployeeSchedulesController {
   @ApiOperation({ summary: 'Grade da equipe: quem trabalha e quem folga em cada dia' })
   public team(@Query() query: ScheduleRangeQueryDto) {
     return this.schedules.getTeam(query.from, query.to);
+  }
+
+  // Declared before the ":employeeId" routes so "team" is never read as an id.
+  @Post('team/preview')
+  @Roles('ADMIN')
+  @ApiOperation({ summary: 'Simula a escala de vários colaboradores (nada é salvo)' })
+  public previewTeam(@Body() input: TeamScheduleDraftDto) {
+    return this.schedules.previewTeam(input);
+  }
+
+  @Post('team/publish')
+  @Roles('ADMIN')
+  @ApiOperation({
+    summary: 'Publica a escala de vários colaboradores a partir da mesma data (tudo ou nada)',
+  })
+  public publishTeam(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() input: PublishTeamScheduleDto,
+    @Req() request: Request,
+  ) {
+    return this.schedules.publishTeam(actor, input, this.clientContext.fromRequest(request));
   }
 
   @Get('me')

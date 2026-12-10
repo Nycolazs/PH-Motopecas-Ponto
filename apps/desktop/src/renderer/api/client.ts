@@ -3,6 +3,7 @@ import {
   myScheduleSchema,
   scheduleMutationSchema,
   schedulePreviewSchema,
+  teamSchedulePreviewSchema,
   teamScheduleSchema,
   workRegimeSettingsSchema,
   type EmployeeScheduleOverview,
@@ -11,6 +12,8 @@ import {
   type SchedulePreview,
   type ShiftInput,
   type TeamSchedule,
+  type TeamScheduleDraftInput,
+  type TeamSchedulePreview,
   type WorkRegimeSettings,
 } from './schedule-contracts.js';
 import { apiProblemSchema, uuidSchema, type ApiProblem } from '@ph-ponto/shared';
@@ -1481,6 +1484,22 @@ export class ApiClient {
         headers: { 'Content-Type': 'application/json' },
       },
     );
+  }
+
+  public previewTeamSchedule(input: TeamScheduleDraftInput): Promise<TeamSchedulePreview> {
+    return this.request('/employee-schedules/team/preview', teamSchedulePreviewSchema, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  public async publishTeamSchedule(input: TeamScheduleDraftInput): Promise<void> {
+    await this.request('/employee-schedules/team/publish', scheduleMutationSchema, {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 
   public async publishEmployeeSchedule(
