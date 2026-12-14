@@ -369,12 +369,16 @@ test('shows the new journey right after the punch and keeps it in the menu', asy
   await page.getByRole('button', { name: 'Bater ponto' }).click();
   const notice = page.getByRole('dialog', { name: 'Sua nova jornada de trabalho' });
   await expect(notice).toBeVisible();
-  await expect(notice.getByRole('button', { name: 'Entendi' })).toBeInViewport();
+  await expect(notice.getByRole('button', { name: 'Entendi e sair' })).toBeInViewport();
   await page.waitForTimeout(700);
   await page.screenshot({ path: testInfo.outputPath('notice.png') });
-  await notice.getByRole('button', { name: 'Entendi' }).click();
-  await expect(notice).toHaveCount(0);
+  await notice.getByRole('button', { name: 'Entendi e sair' }).click();
+
+  // The computer is free for the next person; the same person no longer gets the notice.
+  await loginEmployee(page);
+  await page.getByRole('button', { name: 'Bater ponto' }).click();
   await expect(page.getByText('Ponto registrado com sucesso')).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await page.waitForTimeout(700);
   await page.screenshot({ path: testInfo.outputPath('confirmed.png') });
 

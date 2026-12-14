@@ -1,14 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
 import { CalendarRange } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { useApiClient } from '../auth/use-auth.js';
+import { useMySchedule } from '../lib/use-my-schedule.js';
 import { dayMonth, ScheduleCellChip, WEEKDAY_SHORT } from '../pages/admin/schedules/schedule-ui.js';
 
 /** The employee's next seven days: shift or folga, with swaps and holidays marked. */
 export function MyScheduleCard(): React.JSX.Element | null {
-  const api = useApiClient();
-  const schedule = useQuery({ queryKey: ['my-schedule'], queryFn: () => api.getMySchedule() });
+  const schedule = useMySchedule();
 
   if (schedule.isPending) return null;
   return (

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 
 import type { MySchedule } from '../api/schedule-contracts.js';
-import { useApiClient } from '../auth/use-auth.js';
+import { useAuth } from '../auth/use-auth.js';
 import {
   READING_IDLE_TIMEOUT_MS,
   type ArmPostPunchLogout,
 } from '../auth/use-post-punch-idle-logout.js';
+import { useMySchedule } from '../lib/use-my-schedule.js';
 import { addDays, dayMonth } from '../pages/admin/schedules/schedule-ui.js';
 import { JourneyTable } from './journey-table.js';
 import { Modal } from './modal.js';
@@ -58,8 +58,8 @@ export function NewJourneyNotice({
   punchedAt: string | null;
   extendSession: ArmPostPunchLogout;
 }): React.JSX.Element | null {
-  const api = useApiClient();
-  const schedule = useQuery({ queryKey: ['my-schedule'], queryFn: () => api.getMySchedule() });
+  const { logout } = useAuth();
+  const schedule = useMySchedule();
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const since = journeyToAnnounce(schedule.data);
   const isOpen =
@@ -71,10 +71,13 @@ export function NewJourneyNotice({
 
   if (!isOpen || schedule.data === undefined) return null;
 
+  // On the shared desktop app, closing the notice always ends the session: the next person in
+  // the queue must never find the punch button of the colleague who just left.
+  const sharedComputer = window.phPonto?.auth !== undefined;
   // Only "Entendi" counts as read; closing any other way shows it again after the next punch.
   const close = (): void => {
     setClosedFor(punchedAt);
-    extendSession();
+    if (sharedComputer) void logout();
   };
   const confirm = (): void => {
     markSeen(employeeId, since);
@@ -97,10 +100,10 @@ export function NewJourneyNotice({
       />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Para ver de novo, clique em “Minha jornada” no menu.
+          Para ver de novo, entre no aplicativo e clique em “Minha jornada” no menu.
         </p>
         <button type="button" className="primary-button" onClick={confirm}>
-          Entendi
+          {sharedComputer ? 'Entendi e sair' : 'Entendi'}
         </button>
       </div>
     </Modal>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 const IDLE_TIMEOUT_MS = 10_000;
 /** While a notice that must be read (the new work schedule) is open after a punch. */
-export const READING_IDLE_TIMEOUT_MS = 30_000;
+export const READING_IDLE_TIMEOUT_MS = 20_000;
 
 /** Starts the countdown, or restarts it with another idle time. */
 export type ArmPostPunchLogout = (idleTimeoutMs?: number) => void;

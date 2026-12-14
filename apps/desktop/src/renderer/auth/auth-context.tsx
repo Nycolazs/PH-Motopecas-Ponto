@@ -51,7 +51,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     setSession(null);
     setState('ANONYMOUS');
     setSessionExpired(true);
-  }, []);
+    // Nothing of this person may be left for whoever signs in next.
+    queryClient.clear();
+  }, [queryClient]);
 
   const refresh = useCallback(async (): Promise<DesktopSession> => {
     if (logoutPromise.current !== null || sessionRef.current === null) {

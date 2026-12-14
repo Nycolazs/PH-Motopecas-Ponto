@@ -1,8 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 
 import type { ScheduleCell } from '../api/schedule-contracts.js';
-import { useApiClient } from '../auth/use-auth.js';
+import { useMySchedule } from '../lib/use-my-schedule.js';
 import { FeedbackPanel } from '../components/feedback-panel.js';
 import { JourneyTable } from '../components/journey-table.js';
 import { HelpHint } from '../help/help-hint.js';
@@ -25,8 +24,7 @@ const TITLE = 'mb-2 text-sm font-bold text-slate-900 dark:text-white';
 
 /** "Minha jornada": start, break, end and rest days of the signed-in employee. */
 export function MyJourneyPage(): React.JSX.Element {
-  const api = useApiClient();
-  const schedule = useQuery({ queryKey: ['my-schedule'], queryFn: () => api.getMySchedule() });
+  const schedule = useMySchedule();
 
   if (schedule.isPending) {
     return (
