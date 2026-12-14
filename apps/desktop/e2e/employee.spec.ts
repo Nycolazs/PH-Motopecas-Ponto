@@ -324,3 +324,68 @@ test('keeps the session after an unconfirmed punch and arms logout on a successf
   await page.clock.runFor(10_000);
   await expect(page.getByRole('heading', { name: 'Bater Ponto' })).toBeVisible();
 });
+
+test('shows the new journey right after the punch and keeps it in the menu', async ({
+  page,
+}, testInfo) => {
+  const weekdays = ['FRIDAY', 'SATURDAY', 'SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY'];
+  const days = weekdays.map((weekday, index) => {
+    const rest = weekday === 'SUNDAY' || weekday === 'WEDNESDAY';
+    const saturday = weekday === 'SATURDAY';
+    return {
+      businessDate: `2026-08-${14 + index}`,
+      weekday,
+      status: rest ? 'REST' : 'WORK',
+      startMinute: rest ? null : saturday ? 480 : 450,
+      endMinute: rest ? null : saturday ? 840 : 1020,
+      breakStartMinute: rest ? null : saturday ? 645 : 720,
+      breakEndMinute: rest ? null : saturday ? 660 : 780,
+      plannedMinutes: rest ? 0 : saturday ? 345 : 510,
+      source: 'EMPLOYEE_SCHEDULE',
+      label: null,
+      overrideId: null,
+      overrideReason: null,
+    };
+  });
+  await page.route('**/employee-schedules/me', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        from: '2026-08-14',
+        to: '2026-08-20',
+        hasOwnSchedule: true,
+        currentSince: '2026-08-14',
+        days,
+        weeks: [],
+        nextChange: null,
+      }),
+    }),
+  );
+  await loginEmployee(page);
+  await expect(page.getByText('Minha jornada nos próximos dias')).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: testInfo.outputPath('home.png') });
+
+  await page.getByRole('button', { name: 'Bater ponto' }).click();
+  const notice = page.getByRole('dialog', { name: 'Sua nova jornada de trabalho' });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByRole('button', { name: 'Entendi e sair' })).toBeInViewport();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: testInfo.outputPath('notice.png') });
+  await notice.getByRole('button', { name: 'Entendi e sair' }).click();
+
+  // The computer is free for the next person; the same person no longer gets the notice.
+  await expect(page.getByRole('heading', { name: 'Bater Ponto' })).toBeVisible();
+  await loginEmployee(page);
+  await page.getByRole('button', { name: 'Bater ponto' }).click();
+  await expect(page.getByText('Ponto registrado com sucesso')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: testInfo.outputPath('confirmed.png') });
+
+  await page.getByRole('link', { name: 'Minha jornada' }).click();
+  await expect(page.getByRole('heading', { name: 'Minha jornada' })).toBeVisible();
+  await expect(page.getByRole('table').first()).toContainText('12:00 às 13:00');
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: testInfo.outputPath('journey.png') });
+});

@@ -1,13 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
 import { CalendarRange } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
-import { useApiClient } from '../auth/use-auth.js';
+import { useMySchedule } from '../lib/use-my-schedule.js';
 import { dayMonth, ScheduleCellChip, WEEKDAY_SHORT } from '../pages/admin/schedules/schedule-ui.js';
 
 /** The employee's next seven days: shift or folga, with swaps and holidays marked. */
 export function MyScheduleCard(): React.JSX.Element | null {
-  const api = useApiClient();
-  const schedule = useQuery({ queryKey: ['my-schedule'], queryFn: () => api.getMySchedule() });
+  const schedule = useMySchedule();
 
   if (schedule.isPending) return null;
   return (
@@ -20,11 +19,17 @@ export function MyScheduleCard(): React.JSX.Element | null {
         className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white"
       >
         <CalendarRange className="h-4 w-4 text-blue-600" aria-hidden="true" />
-        Minha escala nos próximos dias
+        Minha jornada nos próximos dias
+        <Link
+          to="/jornada"
+          className="ml-auto text-xs font-semibold text-blue-700 underline dark:text-blue-300"
+        >
+          Ver horários e almoço
+        </Link>
       </h2>
       {schedule.isError ? (
         <p className="text-sm text-slate-500">
-          Não foi possível carregar sua escala agora.{' '}
+          Não foi possível carregar sua jornada agora.{' '}
           <button
             type="button"
             className="font-semibold text-blue-700 underline"
@@ -48,7 +53,7 @@ export function MyScheduleCard(): React.JSX.Element | null {
       {schedule.data?.nextChange && (
         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-900 dark:bg-blue-950/40">
           <p className="mb-2 text-sm font-semibold text-blue-900 dark:text-blue-100">
-            Sua escala muda a partir de {dayMonth(schedule.data.nextChange.effectiveDate)}. A
+            Sua jornada muda a partir de {dayMonth(schedule.data.nextChange.effectiveDate)}. A
             primeira semana fica assim:
           </p>
           <ol className="grid grid-cols-4 gap-2 sm:grid-cols-7">

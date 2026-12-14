@@ -268,6 +268,8 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
     // Desktop apps up to 0.1.12 only accept the old sources: the escala is reported as the
     // weekly schedule it replaces, otherwise their whole screen (and punches) would fail.
     expect(wednesday.body.expectationSource).toBe('WEEKLY_SCHEDULE');
+    const mine = await asEmployee(http().get('/employee-schedules/me')).expect(200);
+    expect(mine.body.currentSince).toBe('2026-12-07');
     const today = await asEmployee(http().get('/attendance/today')).expect(200);
     expect(today.body).toMatchObject({
       businessDate: '2026-12-21',
@@ -424,6 +426,8 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
     expect(mine.body.days.length).toBeGreaterThanOrEqual(7);
     expect(mine.body.days[0].businessDate).toBe('2026-12-21');
     expect(mine.body.nextChange).toBeNull();
+    // No own escala has started yet: the person follows the company hours.
+    expect(mine.body.currentSince).toBeNull();
 
     // An escala published for later is shown ahead of time.
     await asAdmin(http().post(`/employee-schedules/${employeeId}/versions`))
@@ -431,6 +435,8 @@ describe('escala do colaborador (5x2) with real PostgreSQL', () => {
       .expect(201);
     const ahead = await asEmployee(http().get('/employee-schedules/me')).expect(200);
     expect(ahead.body.nextChange.effectiveDate).toBe('2027-02-01');
+    // Published for later: it is not in force yet.
+    expect(ahead.body.currentSince).toBeNull();
     expect(ahead.body.nextChange.days.map((day: { status: string }) => day.status)).toEqual([
       'WORK',
       'WORK',

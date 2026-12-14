@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 const IDLE_TIMEOUT_MS = 10_000;
+/** While a notice that must be read (the new work schedule) is open after a punch. */
+export const READING_IDLE_TIMEOUT_MS = 20_000;
+
+/** Starts the countdown, or restarts it with another idle time. */
+export type ArmPostPunchLogout = (idleTimeoutMs?: number) => void;
+
 const ACTIVITY_EVENTS = [
   'click',
   'pointerdown',
@@ -11,14 +17,15 @@ const ACTIVITY_EVENTS = [
   'input',
 ];
 
-export function usePostPunchIdleLogout(enabled: boolean, onIdle: () => void): () => void {
-  const armRef = useRef<(() => void) | null>(null);
+export function usePostPunchIdleLogout(enabled: boolean, onIdle: () => void): ArmPostPunchLogout {
+  const armRef = useRef<ArmPostPunchLogout | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
 
     let deadline: number | null = null;
     let timer: number | undefined;
+    let idleTimeout = IDLE_TIMEOUT_MS;
 
     const checkDeadline = (): void => {
       window.clearTimeout(timer);
@@ -36,8 +43,14 @@ export function usePostPunchIdleLogout(enabled: boolean, onIdle: () => void): ()
     };
 
     const arm = (): void => {
-      deadline = Date.now() + IDLE_TIMEOUT_MS;
-      if (timer === undefined) checkDeadline();
+      deadline = Date.now() + idleTimeout;
+      // A shorter time than the pending one must not wait for the old timer.
+      checkDeadline();
+    };
+
+    const start = (idleTimeoutMs = IDLE_TIMEOUT_MS): void => {
+      idleTimeout = idleTimeoutMs;
+      arm();
     };
 
     const recordActivity = (): void => {
@@ -47,7 +60,7 @@ export function usePostPunchIdleLogout(enabled: boolean, onIdle: () => void): ()
       else arm();
     };
 
-    armRef.current = arm;
+    armRef.current = start;
     for (const event of ACTIVITY_EVENTS) {
       window.addEventListener(event, recordActivity, { capture: true, passive: true });
     }
@@ -65,5 +78,5 @@ export function usePostPunchIdleLogout(enabled: boolean, onIdle: () => void): ()
     };
   }, [enabled, onIdle]);
 
-  return useCallback(() => armRef.current?.(), []);
+  return useCallback((idleTimeoutMs) => armRef.current?.(idleTimeoutMs), []);
 }
