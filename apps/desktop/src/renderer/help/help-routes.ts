@@ -45,6 +45,7 @@ export const HELP_ROUTE_ARTICLES: ReadonlyArray<readonly [string, string]> = [
   ['/admin/auditoria', 'trilha-de-auditoria'],
   ['/admin/aplicativo', 'aplicativo-desktop'],
   ['/admin', 'inicio-e-metas'],
+  ['/jornada', 'bater-ponto'],
   ['/historico', 'meu-historico'],
   ['/', 'bater-ponto'],
 ];

@@ -20,6 +20,8 @@ const SCREEN_SOURCES = import.meta.glob(
 const EMPLOYEE_SCREENS = [
   'employee-home-page',
   'history-page',
+  'my-journey-page',
+  'new-journey-notice',
   'request-adjustment-modal',
   'my-adjustment-requests-modal',
   'change-password-modal',

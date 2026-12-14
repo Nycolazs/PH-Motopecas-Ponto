@@ -48,7 +48,9 @@ import { AvatarModal } from '../components/avatar-modal.js';
 import { RequestAdjustmentModal } from '../components/request-adjustment-modal.js';
 import { MyAdjustmentRequestsModal } from '../components/my-adjustment-requests-modal.js';
 import { HelpHint } from '../help/help-hint.js';
+import type { ArmPostPunchLogout } from '../auth/use-post-punch-idle-logout.js';
 import { MyScheduleCard } from '../components/my-schedule-card.js';
+import { NewJourneyNotice } from '../components/new-journey-notice.js';
 
 function TodayTimeline({
   day,
@@ -133,7 +135,7 @@ function SummaryCard({
 
 export function EmployeeHomePage(): React.JSX.Element {
   const { api, session } = useAuth();
-  const { onPunchSuccess } = useOutletContext<{ onPunchSuccess: () => void }>();
+  const { onPunchSuccess } = useOutletContext<{ onPunchSuccess: ArmPostPunchLogout }>();
   const queryClient = useQueryClient();
   const now = useVisualClock();
   const [successTime, setSuccessTime] = useState<string | null>(null);
@@ -439,6 +441,13 @@ export function EmployeeHomePage(): React.JSX.Element {
       </section>
 
       <MyScheduleCard />
+
+      <NewJourneyNotice
+        employeeId={employeeId}
+        employeeName={formatDisplayName(session?.user.name ?? '')}
+        punchedAt={successTime}
+        extendSession={onPunchSuccess}
+      />
     </div>
   );
 }

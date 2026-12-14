@@ -52,7 +52,7 @@ export const EMPLOYEE_ARTICLES: HelpArticle[] = [
           },
           {
             title: 'Pode sair',
-            text: 'Depois de bater o ponto, se ninguém mexer no computador por 10 segundos, a sua sessão é encerrada sozinha, para o próximo colega usar.',
+            text: 'Depois de bater o ponto, se ninguém mexer no computador por 10 segundos, a sua sessão é encerrada sozinha, para o próximo colega usar. Com o aviso da nova jornada aberto, são 20 segundos.',
           },
         ],
         tip: 'Não precisa escolher entrada ou saída: o sistema alterna sozinho. A primeira batida do dia é a entrada, a segunda é a saída para o almoço, a terceira é a volta e a quarta é a saída.',
@@ -66,8 +66,9 @@ export const EMPLOYEE_ARTICLES: HelpArticle[] = [
       },
       {
         id: 'minha-escala',
-        title: 'Minha escala',
+        title: 'Minha jornada',
         paragraphs: [
+          'Clique em "Minha jornada", no menu do topo, para ver dia a dia a entrada, o almoço, a saída e as folgas das próximas semanas. Quando a empresa muda a sua escala, a nova jornada aparece sozinha logo depois que você bate o ponto; clique em "Entendi e sair" para não mostrar de novo e liberar o computador para o próximo colega.',
           'No fim da tela inicial aparecem os seus próximos 7 dias: o horário de cada dia de trabalho e as suas folgas. Dias marcados com "troca" ou "ajuste" foram alterados pela empresa; feriados e férias também aparecem ali.',
           'Se algo estiver diferente do combinado, fale com o seu gestor: só o administrador pode mudar a escala.',
         ],
