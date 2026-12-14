@@ -375,6 +375,7 @@ test('shows the new journey right after the punch and keeps it in the menu', asy
   await notice.getByRole('button', { name: 'Entendi e sair' }).click();
 
   // The computer is free for the next person; the same person no longer gets the notice.
+  await expect(page.getByRole('heading', { name: 'Bater Ponto' })).toBeVisible();
   await loginEmployee(page);
   await page.getByRole('button', { name: 'Bater ponto' }).click();
   await expect(page.getByText('Ponto registrado com sucesso')).toBeVisible();
