@@ -508,10 +508,15 @@ export class EmployeeSchedulesService {
       );
       nextChange = { effectiveDate: upcoming.effectiveDate, days: firstWeek.days };
     }
+    // Versions come newest first: the first one already started is the escala in force.
+    const current = overview.versions.find((version) => !version.isFuture);
     return {
       from,
       to,
       hasOwnSchedule: overview.hasOwnSchedule,
+      /** When the person's own escala in force started; null on the company hours. */
+      currentSince:
+        current === undefined || current.usesCompanySchedule ? null : current.effectiveDate,
       days: overview.days,
       weeks: overview.weeks,
       nextChange,

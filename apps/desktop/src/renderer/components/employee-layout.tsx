@@ -1,7 +1,16 @@
 import { PRODUCT_NAME } from '@ph-ponto/shared';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleHelp, Clock3, History, KeyRound, LogOut, RotateCw, WifiOff } from 'lucide-react';
+import {
+  CalendarRange,
+  CircleHelp,
+  Clock3,
+  History,
+  KeyRound,
+  LogOut,
+  RotateCw,
+  WifiOff,
+} from 'lucide-react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/use-auth.js';
@@ -63,6 +72,9 @@ export function EmployeeLayout(): React.JSX.Element {
         <nav aria-label="Navegação principal">
           <NavLink to="/" end>
             <Clock3 aria-hidden="true" /> Início
+          </NavLink>
+          <NavLink to="/jornada">
+            <CalendarRange aria-hidden="true" /> Minha jornada
           </NavLink>
           <NavLink to="/historico">
             <History aria-hidden="true" /> Histórico

@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { usePostPunchIdleLogout } from './use-post-punch-idle-logout.js';
+import { READING_IDLE_TIMEOUT_MS, usePostPunchIdleLogout } from './use-post-punch-idle-logout.js';
 
 describe('post-punch inactivity', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -42,6 +42,22 @@ describe('post-punch inactivity', () => {
       input.remove();
     },
   );
+
+  it('gives more time to read a notice and goes back to ten seconds when it closes', () => {
+    const logout = vi.fn();
+    const { result } = renderHook(() => usePostPunchIdleLogout(true, logout));
+
+    act(() => result.current());
+    act(() => result.current(READING_IDLE_TIMEOUT_MS));
+    act(() => vi.advanceTimersByTime(READING_IDLE_TIMEOUT_MS - 1_000));
+    expect(logout).not.toHaveBeenCalled();
+
+    act(() => result.current());
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(logout).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(logout).toHaveBeenCalledOnce();
+  });
 
   it('does not count rerenders, focus, visibility, or network events as user activity', () => {
     const logout = vi.fn();

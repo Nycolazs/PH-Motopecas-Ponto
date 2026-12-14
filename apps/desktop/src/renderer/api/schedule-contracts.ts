@@ -183,6 +183,8 @@ export const myScheduleSchema = z.object({
   from: z.string(),
   to: z.string(),
   hasOwnSchedule: z.boolean(),
+  /** Start date of the person's own escala in force (absent on older servers). */
+  currentSince: z.string().nullable().catch(null),
   days: z.array(scheduleCellSchema),
   weeks: z.array(weekTotalSchema),
   /** First week of an escala published for later; null when nothing changes soon. */

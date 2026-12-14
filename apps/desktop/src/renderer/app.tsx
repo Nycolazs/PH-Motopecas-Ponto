@@ -37,6 +37,7 @@ import { EmployeeHomePage } from './pages/employee-home-page.js';
 import { HelpArticlePage } from './pages/help/help-article-page.js';
 import { HelpCenterPage } from './pages/help/help-center-page.js';
 import { HistoryPage } from './pages/history-page.js';
+import { MyJourneyPage } from './pages/my-journey-page.js';
 import { LoginPage } from './pages/login-page.js';
 
 function AppRoutes(): React.JSX.Element {
@@ -94,6 +95,7 @@ function AppRoutes(): React.JSX.Element {
     <Routes>
       <Route element={<EmployeeLayout />}>
         <Route index element={<EmployeeHomePage />} />
+        <Route path="jornada" element={<MyJourneyPage />} />
         <Route path="historico" element={<HistoryPage />} />
         <Route path="ajuda" element={<HelpCenterPage />} />
         <Route path="ajuda/:slug" element={<HelpArticlePage />} />
