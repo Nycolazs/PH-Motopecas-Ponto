@@ -410,6 +410,84 @@ describe('authoritative and idempotent time punches with real PostgreSQL', () =>
     ).toBe(2);
   });
 
+  it('voids an already corrected duplicate punch in the middle of the day and closes the day', async () => {
+    const ids: string[] = [];
+    for (const instant of [
+      '2026-01-05T07:30:10.500-03:00',
+      '2026-01-05T12:10:20.250-03:00',
+      '2026-01-05T13:05:05.500-03:00',
+      '2026-01-05T13:06:25.400-03:00',
+      '2026-01-05T17:00:08.000-03:00',
+    ]) {
+      setClock(instant);
+      const response = await punch();
+      expect(response.status).toBe(201);
+      ids.push(response.body.punch.id as string);
+    }
+    const duplicateId = ids[3]!;
+    setClock('2026-01-06T11:00:00.000Z');
+
+    const correct = (correctedOccurredAt: string, expectedCurrent: string, sequence: number) =>
+      request(app.getHttpServer())
+        .post(`/time-punches/${duplicateId}/adjustments`)
+        .set('Idempotency-Key', randomUUID())
+        .auth(adminAccessToken, { type: 'bearer' })
+        .send({
+          correctedOccurredAt,
+          expectedCurrentOccurredAt: expectedCurrent,
+          expectedSequence: sequence,
+          reason: 'Bateu duas vezes',
+        });
+    await correct('2026-01-05T13:06:00-03:00', '2026-01-05T13:06:25.400-03:00', 0).expect(201);
+    const conflict = await correct(
+      '2026-01-05T13:05:00-03:00',
+      '2026-01-05T13:06:00-03:00',
+      1,
+    ).expect(409);
+    expect(conflict.body.code).toBe('PUNCH_CHRONOLOGY_CONFLICT');
+
+    const key = randomUUID();
+    const voidPunch = (idempotencyKey: string) =>
+      request(app.getHttpServer())
+        .delete(`/time-punches/${duplicateId}`)
+        .set('Idempotency-Key', idempotencyKey)
+        .auth(adminAccessToken, { type: 'bearer' })
+        .send({ reason: 'Bateu duas vezes' });
+    const voided = await voidPunch(key).expect(200);
+    expect(voided.body.success).toBe(true);
+    const replay = await voidPunch(key).expect(200);
+    expect(replay.headers['idempotency-replayed']).toBe('true');
+    const again = await voidPunch(randomUUID()).expect(409);
+    expect(again.body.code).toBe('PUNCH_ALREADY_VOIDED');
+
+    const remaining = await app
+      .get(EffectiveTimePunchService)
+      .listForBusinessDate(employeeId, WORK_DATE);
+    expect(remaining.map((entry) => [entry.id, entry.kind])).toEqual([
+      [ids[0], TimePunchKind.CLOCK_IN],
+      [ids[1], TimePunchKind.CLOCK_OUT],
+      [ids[2], TimePunchKind.CLOCK_IN],
+      [ids[4], TimePunchKind.CLOCK_OUT],
+    ]);
+    const history = await request(app.getHttpServer())
+      .get('/attendance/history')
+      .query({ from: WORK_DATE, to: WORK_DATE })
+      .auth(employeeAccessToken, { type: 'bearer' })
+      .expect(200);
+    expect(history.body.days[0]).toMatchObject({ isFinalized: true, punchCount: 4 });
+    expect(history.body.days[0].status).not.toBe('INCOMPLETE');
+    expect(history.body.days[0].workedMinutes).toBe(515);
+
+    expect(await prisma.timePunch.count({ where: { employeeId } })).toBe(5);
+    expect(await prisma.timeAdjustment.count({ where: { timePunchId: duplicateId } })).toBe(1);
+    expect(await prisma.timePunchVoid.count({ where: { timePunchId: duplicateId } })).toBe(1);
+    expect(
+      await prisma.auditLog.count({
+        where: { targetId: duplicateId, action: AuditAction.TIME_PUNCH_DELETED },
+      }),
+    ).toBe(1);
+  });
+
   it('marks a finalized odd sequence incomplete and excludes it from monthly balance totals', async () => {
     setClock('2026-01-20T15:00:00.000Z');
     for (const [occurredAt, reason] of [

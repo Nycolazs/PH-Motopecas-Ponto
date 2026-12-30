@@ -10,9 +10,16 @@ HR evolution (HR-0 to HR-9) delivered. Current work: escala 5x2 go-live for PH M
 
 ## Last Updated
 
-2026-12-13 America/Sao_Paulo (night, PH team escala published)
+2026-12-30 America/Sao_Paulo (void punch dialog fix)
 
 ## Active HR Implementation
+
+- **Void a duplicate punch, dialog fix — branch `fix/anular-batida` (2026-12-30)**:
+  - Customer report ("Não consigo anular"): after a refused correction, the chronology error stayed on screen in the "Anular batida" step, and the confirm button was disabled for the missing reason without looking disabled. The void API was never at fault (no void had ever been recorded in production).
+  - `PunchCorrectionModal`: switching between correcting and voiding clears the error; the reason is marked as required, focused, with an example and a hint; the confirm button is grey while disabled. Help guide "Anular uma batida registrada por engano" updated.
+  - Tests: renderer regression (fails on the previous code), API integration of a mid-day duplicate that had already been corrected (voided, day closes with 4 punches, history kept, replay and second void). `employee-schedules.integration.spec.ts` moved to 2036: its fixed dates were compared with the database's real `now()` and expired on 2026-12-28.
+  - Dependencies: vite 8.3.7, mysql2 3.25.0, axios 1.21.0, parse5 8.1.1 (development tooling; mysql2 also ships in the API image through the Prisma CLI but is not loaded for PostgreSQL) because new high/critical advisories blocked the CI audit step.
+  - Verified locally: `pnpm check`, integration (48), E2E (6), and a browser run against a real API and PostgreSQL in light and dark themes.
 
 - **Escala 5x2 go-live preparation — branch `feat/escala-transicao` from `develop` (2026-12-08; merged into `develop` and deployed to PH production on 2026-12-09 21:37)**:
   - Rehearsal on a copy of production (read-only `pg_dump` of the server, restored locally): migration `20261106120000_employee_schedules` applies cleanly over the 0.1.12 schema; 13 active employees, all on 6x1 (Mon–Fri 08–17, Sat 08–12, 44 h); the grid flags every one of them for the week of 14/12 (1 folga, 44 h > 40 h).

@@ -97,10 +97,11 @@ export function PunchCorrectionModal({
       const minutes = String(date.getMinutes()).padStart(2, '0');
       setCorrectedDateTime(`${year}-${month}-${day}T${hours}:${minutes}`);
       setReason('');
+      setVoidReason('');
       setError(null);
       setShowDeleteConfirm(false);
     }
-  }, [isOpen, originalOccurredAt]);
+  }, [isOpen, punchId, originalOccurredAt]);
 
   const invalidateAllPunchData = async (): Promise<void> => {
     await Promise.all([
@@ -155,6 +156,12 @@ export function PunchCorrectionModal({
     }
   };
 
+  // Correcting and voiding are separate actions: an error from one must never show in the other.
+  const switchView = (showVoid: boolean): void => {
+    setError(null);
+    setShowDeleteConfirm(showVoid);
+  };
+
   const handleDelete = async (): Promise<void> => {
     try {
       setDeleting(true);
@@ -165,7 +172,7 @@ export function PunchCorrectionModal({
       onSuccess();
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Falha ao excluir a batida de ponto.';
+      const msg = err instanceof Error ? err.message : 'Falha ao anular a batida de ponto.';
       setError(msg);
     } finally {
       setDeleting(false);
@@ -198,9 +205,12 @@ export function PunchCorrectionModal({
           </div>
 
           <label className="block text-sm font-medium">
-            Motivo da anulação
+            Motivo da anulação *
             <textarea
-              className="form-input mt-2 w-full"
+              className="mt-2 w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition-colors resize-none"
+              autoFocus
+              placeholder="Ex.: Bateu o ponto duas vezes por engano..."
+              aria-describedby={voidReason.trim() ? undefined : 'void-reason-hint'}
               value={voidReason}
               maxLength={500}
               required
@@ -212,9 +222,17 @@ export function PunchCorrectionModal({
               rows={3}
             />
           </label>
+          {!voidReason.trim() && (
+            <p id="void-reason-hint" className="text-xs text-slate-600 dark:text-slate-300">
+              Escreva o motivo para liberar o botão Confirmar anulação.
+            </p>
+          )}
 
           {error && (
-            <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-rose-700 dark:text-rose-300 text-sm">
+            <div
+              role="alert"
+              className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-rose-700 dark:text-rose-300 text-sm"
+            >
               {error}
             </div>
           )}
@@ -223,7 +241,7 @@ export function PunchCorrectionModal({
             <button
               type="button"
               disabled={deleting}
-              onClick={() => setShowDeleteConfirm(false)}
+              onClick={() => switchView(false)}
               className="secondary-button text-sm px-4 py-2 cursor-pointer"
             >
               Voltar
@@ -232,7 +250,7 @@ export function PunchCorrectionModal({
               type="button"
               disabled={deleting || !voidReason.trim()}
               onClick={() => void handleDelete()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap disabled:cursor-not-allowed disabled:bg-slate-200 disabled:hover:bg-slate-200 disabled:text-slate-600 dark:disabled:bg-slate-700 dark:disabled:hover:bg-slate-700 dark:disabled:text-slate-300"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span>{deleting ? 'Anulando...' : 'Confirmar anulação'}</span>
@@ -249,7 +267,10 @@ export function PunchCorrectionModal({
             {/* Left Column: Correction Form Inputs */}
             <div className={hasAdjustments ? 'md:col-span-6 space-y-4' : 'col-span-1 space-y-4'}>
               {error && (
-                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-rose-700 dark:text-rose-300 text-sm">
+                <div
+                  role="alert"
+                  className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-rose-700 dark:text-rose-300 text-sm"
+                >
                   {error}
                 </div>
               )}
@@ -447,7 +468,7 @@ export function PunchCorrectionModal({
             <button
               type="button"
               disabled={loading || deleting}
-              onClick={() => setShowDeleteConfirm(true)}
+              onClick={() => switchView(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-900/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
