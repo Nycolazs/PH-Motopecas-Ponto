@@ -288,7 +288,7 @@ export const ADMIN_PUNCH_ARTICLES: HelpArticle[] = [
         id: 'anular',
         title: 'Anular uma batida registrada por engano',
         paragraphs: [
-          'Na janela de correção, use Anular batida e informe o motivo. A batida deixa de contar nos cálculos, mas continua no histórico e na Trilha de Auditoria.',
+          'Na janela de correção, clique em Anular batida, escreva o motivo (obrigatório) e clique em Confirmar anulação. Não é preciso mudar o horário antes. A batida deixa de contar nos cálculos, mas continua no histórico e na Trilha de Auditoria.',
         ],
       },
     ],
