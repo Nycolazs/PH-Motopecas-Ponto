@@ -64,7 +64,7 @@ A database transaction:
 2. Acquires a transaction-scoped PostgreSQL advisory lock for `(actorId, operation, key)`, then reads the idempotency record. A mismatched fingerprint returns `IDEMPOTENCY_KEY_REUSED`; a matching committed record replays it.
 3. Serializes that employee's punch stream with a row/advisory lock so different keys cannot race.
 4. Captures one instant from an injectable server clock, forces the PostgreSQL client session to UTC, persists UTC `timestamptz`, and derives the business date only in `America/Sao_Paulo`.
-5. Rejects another employee-origin punch inside the 30-second accidental-duplicate window, then derives the next alternating kind.
+5. Rejects a punch less than 5 minutes (`REPEATED_PUNCH_WINDOW_MINUTES`) after any valid punch of the employee, including administrative insertions, then derives the next alternating kind. A correction, or a PENDING adjustment request, that moves the previous punch at least 5 minutes back releases it.
 6. Inserts the immutable punch and completed bounded idempotent response atomically. A same-key replay returns the stored status/body and creates no second record.
 
 The idempotency state machine has one committed terminal state, `COMPLETED`. The transient claim exists only inside the database transaction: a rollback removes it, so stale claim recovery is unnecessary. A concurrent caller waits on the advisory lock up to a bounded database timeout, then either observes `COMPLETED` or receives `IDEMPOTENCY_BUSY`. Only successful mutation responses are stored; deterministic validation failures may be retried after state changes. Records expire through a separate cleanup job after the documented replay window, never during an active transaction.

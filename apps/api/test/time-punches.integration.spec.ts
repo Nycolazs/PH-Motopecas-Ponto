@@ -410,13 +410,86 @@ describe('authoritative and idempotent time punches with real PostgreSQL', () =>
     ).toBe(2);
   });
 
+  it('accepts a second punch inside five minutes only after the first one gets an adjustment request', async () => {
+    const askAdjustment = (timePunchId: string, requestedOccurredAt: string) =>
+      request(app.getHttpServer())
+        .post('/adjustment-requests')
+        .auth(employeeAccessToken, { type: 'bearer' })
+        .send({ timePunchId, requestedOccurredAt, reason: 'Esqueci a volta do almoço' });
+
+    for (const instant of ['2026-01-05T11:00:00.000Z', '2026-01-05T15:00:00.000Z']) {
+      setClock(instant);
+      expect((await punch()).status).toBe(201);
+    }
+    // The return from lunch (13:00) was forgotten: this one, at the end of the day, is an entry.
+    setClock('2026-01-05T20:01:31.000Z');
+    const third = await punch();
+    expect(third.body.punch.kind).toBe(TimePunchKind.CLOCK_IN);
+
+    setClock('2026-01-05T20:02:10.000Z');
+    const refused = await punch();
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('DUPLICATE_PUNCH_WINDOW');
+    expect(refused.body.message).toContain('às 17:01');
+    expect(refused.body.message).toContain('espere até 17:07');
+
+    // An adjustment that keeps both punches together does not release the next one.
+    const punchId = third.body.punch.id as string;
+    await askAdjustment(punchId, '2026-01-05T17:01:00-03:00').expect(201);
+    expect((await punch()).body.code).toBe('DUPLICATE_PUNCH_WINDOW');
+    await prisma.timePunchAdjustmentRequest.updateMany({ data: { status: 'REJECTED' } });
+
+    const adjustment = await askAdjustment(punchId, '2026-01-05T13:00:00-03:00').expect(201);
+    const [fourth, simultaneous] = await Promise.all([punch(), punch()]);
+    expect([fourth.status, simultaneous.status].sort()).toEqual([201, 409]);
+    expect(await prisma.timePunch.count({ where: { employeeId } })).toBe(4);
+
+    const approved = await request(app.getHttpServer())
+      .post(`/adjustment-requests/${adjustment.body.id as string}/approve`)
+      .set('Idempotency-Key', randomUUID())
+      .auth(adminAccessToken, { type: 'bearer' })
+      .send({});
+    expect(approved.status).toBeLessThan(300);
+    const day = await request(app.getHttpServer())
+      .get('/attendance/today')
+      .auth(employeeAccessToken, { type: 'bearer' })
+      .expect(200);
+    expect(day.body).toMatchObject({ punchCount: 4, workedMinutes: 482 });
+  });
+
+  it('frees the next punch after five minutes, a correction or a void', async () => {
+    const first = await punch();
+    setClock('2026-01-05T11:04:59.999Z');
+    expect((await punch()).status).toBe(409);
+    setClock('2026-01-05T11:05:00.000Z');
+    expect((await punch()).status).toBe(201);
+
+    const inserted = await insertManual('2026-01-05T08:05:30-03:00', 'Batida pelo administrador');
+    expect(inserted.status).toBe(400);
+    setClock('2026-01-05T11:06:00.000Z');
+    const manual = await insertManual('2026-01-05T08:05:30-03:00', 'Batida pelo administrador');
+    expect(manual.status).toBe(201);
+    expect((await punch()).body.message).toContain('às 08:05');
+    await request(app.getHttpServer())
+      .delete(`/time-punches/${manual.body.punch.id as string}`)
+      .set('Idempotency-Key', randomUUID())
+      .auth(adminAccessToken, { type: 'bearer' })
+      .send({ reason: 'Batida repetida' })
+      .expect(200);
+    // The punch of 08:05:00 still counts.
+    expect((await punch()).body.message).toContain('às 08:05');
+    expect(first.status).toBe(201);
+    setClock('2026-01-05T11:10:00.000Z');
+    expect((await punch()).status).toBe(201);
+  });
+
   it('voids an already corrected duplicate punch in the middle of the day and closes the day', async () => {
     const ids: string[] = [];
     for (const instant of [
       '2026-01-05T07:30:10.500-03:00',
       '2026-01-05T12:10:20.250-03:00',
       '2026-01-05T13:05:05.500-03:00',
-      '2026-01-05T13:06:25.400-03:00',
+      '2026-01-05T13:11:25.400-03:00',
       '2026-01-05T17:00:08.000-03:00',
     ]) {
       setClock(instant);
@@ -438,10 +511,10 @@ describe('authoritative and idempotent time punches with real PostgreSQL', () =>
           expectedSequence: sequence,
           reason: 'Bateu duas vezes',
         });
-    await correct('2026-01-05T13:06:00-03:00', '2026-01-05T13:06:25.400-03:00', 0).expect(201);
+    await correct('2026-01-05T13:11:00-03:00', '2026-01-05T13:11:25.400-03:00', 0).expect(201);
     const conflict = await correct(
       '2026-01-05T13:05:00-03:00',
-      '2026-01-05T13:06:00-03:00',
+      '2026-01-05T13:11:00-03:00',
       1,
     ).expect(409);
     expect(conflict.body.code).toBe('PUNCH_CHRONOLOGY_CONFLICT');

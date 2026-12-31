@@ -196,16 +196,22 @@ describe('TimePunchService', () => {
     expect(harness.transaction.timePunch.create).not.toHaveBeenCalled();
   });
 
-  it('rejects a second employee-origin punch inside thirty seconds', async () => {
-    const occurredAt = new Date('2026-08-14T14:00:20.000Z');
+  it('rejects a second punch inside five minutes and says what to do', async () => {
+    const occurredAt = new Date('2026-08-14T14:04:59.000Z');
     const harness = createHarness([new Date('2026-08-14T14:00:00.000Z'), occurredAt]);
     harness.transaction.timePunch.findFirst.mockResolvedValueOnce({
       occurredAt: new Date('2026-08-14T14:00:00.000Z'),
+      adjustments: [],
+      adjustmentRequests: [],
     });
 
     await expect(harness.service.createEmployeePunch(employee, key)).rejects.toMatchObject({
       status: 409,
-      response: { code: 'DUPLICATE_PUNCH_WINDOW' },
+      response: {
+        code: 'DUPLICATE_PUNCH_WINDOW',
+        message:
+          'Você já bateu o ponto às 11:00. Se foi engano, não precisa fazer nada. Se esqueceu uma batida antes dessa, clique no lápis ao lado das 11:00, peça o ajuste com a hora certa (pelo menos 5 minutos antes) e bata de novo. Se for mesmo outra batida, espere até 11:05.',
+      },
     });
     expect(harness.transaction.timePunch.create).not.toHaveBeenCalled();
   });

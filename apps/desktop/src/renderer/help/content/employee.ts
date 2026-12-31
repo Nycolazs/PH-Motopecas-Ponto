@@ -78,7 +78,8 @@ export const EMPLOYEE_ARTICLES: HelpArticle[] = [
         title: 'Se o ponto não for registrado',
         bullets: [
           '"Sem conexão": o computador está sem internet. O ponto só conta quando o servidor confirma; tente de novo quando a conexão voltar.',
-          '"Aguarde alguns instantes antes de bater o ponto novamente": você clicou duas vezes seguidas. A primeira batida já valeu.',
+          '"Você já bateu o ponto às…": a batida anterior foi há menos de 5 minutos e já valeu. Se clicou sem querer, escolha "Foi engano".',
+          'Se bateu de novo porque esqueceu uma batida antes (a volta do almoço, por exemplo), escolha "Esqueci uma batida antes dessa", informe a hora certa e o motivo. O administrador recebe o pedido e a sua batida de agora é registrada.',
           'Se esqueceu de bater, peça um ajuste (veja Pedir ajuste de um ponto).',
         ],
       },
