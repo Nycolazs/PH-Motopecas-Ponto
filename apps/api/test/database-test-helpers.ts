@@ -3,6 +3,7 @@ import type { PrismaService } from '../src/database/prisma.service.js';
 export async function clearApplicationData(prisma: PrismaService): Promise<void> {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      "identity_clients",
       "schedule_overrides",
       "employee_schedule_days",
       "employee_schedule_versions",

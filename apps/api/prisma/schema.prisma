@@ -175,6 +175,10 @@ enum AuditAction {
   EMPLOYEE_SCHEDULE_PUBLISHED
   SCHEDULE_OVERRIDE_CREATED
   SCHEDULE_OVERRIDE_REVOKED
+  IDENTITY_CLIENT_CREATED
+  IDENTITY_CLIENT_REVOKED
+  IDENTITY_VERIFY_SUCCEEDED
+  IDENTITY_VERIFY_FAILED
 }
 
 enum AuditOutcome {
@@ -210,6 +214,7 @@ enum AuditTargetType {
   PERFORMANCE_REVIEW
   EMPLOYEE_SCHEDULE
   SCHEDULE_OVERRIDE
+  IDENTITY_CLIENT
 }
 
 enum InterviewRecommendation {
@@ -255,16 +260,18 @@ enum PerformanceClassification {
 }
 
 model User {
-  id              String   @id @default(uuid()) @db.Uuid
-  name            String   @db.VarChar(120)
-  login           String   @unique @db.Citext
-  normalizedLogin String   @unique @map("normalized_login") @db.VarChar(64)
-  passwordHash    String   @map("password_hash") @db.VarChar(255)
-  role            UserRole
-  isActive        Boolean  @default(true) @map("is_active")
-  accessEnabled   Boolean  @default(true) @map("access_enabled")
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                String   @id @default(uuid()) @db.Uuid
+  name              String   @db.VarChar(120)
+  login             String   @unique @db.Citext
+  normalizedLogin   String   @unique @map("normalized_login") @db.VarChar(64)
+  passwordHash      String   @map("password_hash") @db.VarChar(255)
+  // Maintained by a trigger: +1 whenever password_hash changes. Never write it from the code.
+  credentialVersion Int      @default(1) @map("credential_version")
+  role              UserRole
+  isActive          Boolean  @default(true) @map("is_active")
+  accessEnabled     Boolean  @default(true) @map("access_enabled")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   avatar                       Avatar?
   employeeProfile              EmployeeProfile?
@@ -315,6 +322,8 @@ model User {
   scheduleOverrides            ScheduleOverride[]               @relation("EmployeeScheduleOverrides")
   createdScheduleOverrides     ScheduleOverride[]               @relation("ScheduleOverridesCreatedBy")
   revokedScheduleOverrides     ScheduleOverride[]               @relation("ScheduleOverridesRevokedBy")
+  createdIdentityClients       IdentityClient[]                 @relation("IdentityClientsCreatedBy")
+  revokedIdentityClients       IdentityClient[]                 @relation("IdentityClientsRevokedBy")
 
   @@index([role, isActive])
   @@index([role, accessEnabled])
@@ -1204,4 +1213,23 @@ model ScheduleOverride {
   @@index([employeeId, businessDate])
   @@index([swapId])
   @@map("schedule_overrides")
+}
+
+// Another system that signs people in through the identity API. The key is shown once and only
+// its SHA-256 is stored; the name is unique among the connected (not revoked) ones.
+model IdentityClient {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @db.VarChar(80)
+  keyPrefix   String    @map("key_prefix") @db.VarChar(16)
+  keyHash     String    @unique @map("key_hash") @db.Char(64)
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById String?   @map("revoked_by_id") @db.Uuid
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(6)
+
+  createdBy User  @relation("IdentityClientsCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revokedBy User? @relation("IdentityClientsRevokedBy", fields: [revokedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("identity_clients")
 }

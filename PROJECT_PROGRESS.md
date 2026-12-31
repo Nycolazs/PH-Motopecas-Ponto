@@ -10,9 +10,20 @@ HR evolution (HR-0 to HR-9) delivered. Current work: escala 5x2 go-live for PH M
 
 ## Last Updated
 
-2026-12-30 America/Sao_Paulo (void punch dialog fix)
+2026-12-31 America/Sao_Paulo (identity provider for connected systems)
 
 ## Active HR Implementation
+
+- **Identity provider for connected systems — branch `feat/identidade-central` from `develop` (2026-12-31, not deployed)**:
+  - Owner's decision: this system is the only place where name, login, password and situation of a person change; the other systems of the company import people from here. Contract for integrators: `docs/identity-api.md`.
+  - Migration `20261231120000_identity_provider` (additive): `identity_clients` (SHA-256 of the key, unique active name, who connected/disconnected, last use), `users.credential_version` incremented by a trigger whenever `password_hash` changes, new audit actions and target.
+  - API module `identity`: `GET /identity/users` and `POST /identity/verify` (own `X-Identity-Key`, no session, no rehash, person re-read after Argon2id, 5xx on internal failure, audited with the system name), plus ADMIN routes `/identity-clients` (list, create with the key returned once, revoke).
+  - Sessions here: changing the own password now ends the person's other sessions and keeps the current one; a new password through `PATCH /employees/:id/access` ends all of them and is audited with `credentialChanged`. The person's row is locked first, so a simultaneous sign-in with the old password is revoked or refused.
+  - Panel: "Sistemas conectados" (Empresa & Sistema), "Vale também nos sistemas conectados." in the administrator password, access, status and termination dialogs (the employee's own password dialog says "nos outros sistemas da empresa em que você entra com este login"), a confirmation before taking the access away in the employee file (there was none), audit labels and sentences, help guide `sistemas-conectados`. No field was added to existing responses, so installed desktop apps keep working.
+  - Rollback: the previous API passes its whole integration suite (48) on the migrated database. Its audit page fails on pages that contain the new audit actions, because the old Prisma client does not know the enum values; everything else works. Do not remove the migration when rolling back.
+  - Verified locally: `pnpm check` (shared 130, API 236, desktop 237, tooling 24), integration (71), E2E (6), and the new screen in a browser against a real API and PostgreSQL in light and dark themes.
+  - Dependencies: js-yaml 4.3.3 (electron-updater, build tooling) and ws 8.23.4 (jsdom) because 3 new high advisories blocked the CI audit step; `pnpm audit --audit-level=high` passes.
+  - Independent review findings fixed: `docs/identity-api.md` now says that a login change ends the sessions here, that a terminated person is `active` again only after the access is enabled with a new password (help guides too), and that a list without any linked person must change nobody. `pnpm check`, integration (71) and E2E (6) run again after the fixes.
 
 - **Void a duplicate punch, dialog fix — branch `fix/anular-batida` (2026-12-30)**:
   - Customer report ("Não consigo anular"): after a refused correction, the chronology error stayed on screen in the "Anular batida" step, and the confirm button was disabled for the missing reason without looking disabled. The void API was never at fault (no void had ever been recorded in production).

@@ -205,8 +205,12 @@ export const EMPLOYEE_ARTICLES: HelpArticle[] = [
             text: 'Senha atual, nova senha e a confirmação da nova senha. A nova senha precisa ser diferente da atual.',
             image: { key: 'app-senha', alt: 'Janela Alterar Minha Senha' },
           },
-          { title: 'Clique em Salvar Nova Senha', text: 'A nova senha já vale no próximo acesso.' },
+          {
+            title: 'Clique em Salvar Nova Senha',
+            text: 'A nova senha já vale. Você continua conectado aqui e sai dos outros aparelhos.',
+          },
         ],
+        tip: 'A nova senha vale também nos outros sistemas da empresa em que você entra com este login.',
       },
       {
         id: 'esqueci',

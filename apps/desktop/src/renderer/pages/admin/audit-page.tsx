@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '@ph-ponto/shared';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -56,6 +57,10 @@ export const ACTION_LABELS: Record<string, string> = {
   REPORT_EXPORTED: 'Relatório exportado',
   VACATION_CREATED: 'Férias cadastradas',
   VACATION_DELETED: 'Férias canceladas/excluídas',
+  IDENTITY_CLIENT_CREATED: 'Sistema conectado',
+  IDENTITY_CLIENT_REVOKED: 'Sistema desconectado',
+  IDENTITY_VERIFY_SUCCEEDED: 'Login em sistema conectado',
+  IDENTITY_VERIFY_FAILED: 'Tentativa de login inválida em sistema conectado',
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -93,6 +98,9 @@ const FIELD_LABELS: Record<string, string> = {
   reportType: 'Tipo de Relatório',
   period: 'Período',
   loginBucket: 'Identificador de Tentativa',
+  system: 'Sistema',
+  keyPrefix: 'Começo da Chave',
+  connected: 'Conectado',
 };
 
 const REASON_TRANSLATIONS: Record<string, string> = {
@@ -178,6 +186,7 @@ function getAffectedUser(
   if (
     log.actor &&
     (log.action.startsWith('LOGIN') ||
+      log.action.startsWith('IDENTITY_VERIFY') ||
       log.action.startsWith('USER_') ||
       log.action === 'ADJUSTMENT_REQUEST_CREATED')
   ) {
@@ -329,6 +338,14 @@ function getEventNarrative(
       return `Configuração global do sistema atualizada por ${actorName}.`;
     case 'REPORT_EXPORTED':
       return `Exportação de relatório ou folha de ponto executada por ${actorName}.`;
+    case 'IDENTITY_CLIENT_CREATED':
+      return `O administrador ${actorName} conectou "${String(after?.system)}", que passa a usar o login do ${PRODUCT_NAME}.`;
+    case 'IDENTITY_CLIENT_REVOKED':
+      return `O administrador ${actorName} desconectou "${String(after?.system)}". A chave dele deixou de valer.`;
+    case 'IDENTITY_VERIFY_SUCCEEDED':
+      return `${actorName} entrou em "${String(meta?.system)}" com o login do ${PRODUCT_NAME}.`;
+    case 'IDENTITY_VERIFY_FAILED':
+      return `Tentativa de login sem sucesso em "${String(meta?.system)}"${affectedStr ? ` para a conta de ${affectedStr}` : ''} — Motivo: ${formatObservationOrReason(String(meta?.reason))}.`;
     default:
       return `Evento de auditoria registrado no sistema por ${actorName}.`;
   }
@@ -520,6 +537,7 @@ export function AdminAuditPage(): React.JSX.Element {
                   {data.items.map((log: AuditLogItem) => {
                     const rowObs = getObservationText(log);
                     const rowAffected = getAffectedUser(log, userMap);
+                    const rowSystem = toRecord(log.afterState)?.system;
                     return (
                       <tr
                         key={log.id}
@@ -565,6 +583,8 @@ export function AdminAuditPage(): React.JSX.Element {
                                 </span>
                               )}
                             </div>
+                          ) : typeof rowSystem === 'string' ? (
+                            <span className="font-semibold">{rowSystem}</span>
                           ) : (
                             <span className="text-slate-400 font-mono text-[11px]">
                               {log.targetId ? `ID: ${log.targetId.slice(0, 8)}...` : '—'}

@@ -37,6 +37,16 @@ describe('PasswordService', () => {
     });
   });
 
+  it('lets a caller tell a broken verification from a wrong password', async () => {
+    await expect(service.verify('qualquer senha', 'not-a-hash')).resolves.toEqual({
+      valid: false,
+      needsRehash: false,
+    });
+    await expect(service.verifyOrThrow('qualquer senha', 'not-a-hash')).rejects.toBeInstanceOf(
+      Error,
+    );
+  });
+
   it('performs a safe verification for an unknown login', async () => {
     await expect(service.verifyUnknownLogin('qualquer senha')).resolves.toBeUndefined();
   });

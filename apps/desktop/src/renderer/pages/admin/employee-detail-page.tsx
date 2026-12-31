@@ -54,6 +54,7 @@ import { PunchCorrectionModal } from '../../components/punch-correction-modal.js
 import { StatusBadge } from '../../components/status-badge.js';
 import { Modal } from '../../components/modal.js';
 import { SelectInput } from '../../components/select-input.js';
+import { CONNECTED_SYSTEMS_NOTE } from '../../lib/connected-systems.js';
 import { formatDateBR, formatDisplayName } from '../../lib/format.js';
 import { formatMinutesDuration, PRODUCT_NAME } from '@ph-ponto/shared';
 import { HelpHint } from '../../help/help-hint.js';
@@ -336,6 +337,13 @@ export function AdminEmployeeDetailPage(): React.JSX.Element {
       toastError('Falha ao desabilitar acesso do colaborador.');
     },
   });
+
+  const handleDisableAccess = (): void => {
+    const name = formatDisplayName(employee?.name ?? 'colaborador');
+    if (confirm(`Deseja realmente desativar o acesso de ${name}? ${CONNECTED_SYSTEMS_NOTE}`)) {
+      disableAccessMutation.mutate();
+    }
+  };
 
   if (!employeeId) {
     return <div className="p-6">Colaborador não identificado.</div>;
@@ -881,7 +889,7 @@ export function AdminEmployeeDetailPage(): React.JSX.Element {
                         </button>
                         <button
                           type="button"
-                          onClick={() => disableAccessMutation.mutate()}
+                          onClick={handleDisableAccess}
                           disabled={disableAccessMutation.isPending}
                           className="w-full inline-flex items-center justify-center py-2 px-3 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/40 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-100 transition-colors"
                         >
@@ -2016,7 +2024,7 @@ export function AdminEmployeeDetailPage(): React.JSX.Element {
               {employee?.accessEnabled ? (
                 <button
                   type="button"
-                  onClick={() => disableAccessMutation.mutate()}
+                  onClick={handleDisableAccess}
                   disabled={disableAccessMutation.isPending}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white transition-colors"
                 >
@@ -2628,7 +2636,7 @@ function TerminateEmployeeModal({
         <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300 leading-relaxed">
           Você está prestes a desligar <strong>{employeeName}</strong>. Esta ação desativará o
           usuário, encerrará todas as sessões ativas no aplicativo e registrará o evento na linha do
-          tempo.
+          tempo. {CONNECTED_SYSTEMS_NOTE}
         </div>
 
         <div>
@@ -3104,7 +3112,7 @@ function EnableAccessModal({
       <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
         <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
           Defina uma senha de acesso inicial para que o colaborador possa realizar login no
-          aplicativo {PRODUCT_NAME} e registrar sua frequência.
+          aplicativo {PRODUCT_NAME} e registrar sua frequência. {CONNECTED_SYSTEMS_NOTE}
         </p>
 
         {errorMsg && (
@@ -3220,7 +3228,7 @@ function ResetPasswordModal({
       <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
         <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
           Defina uma nova senha para o colaborador. Por segurança, todas as sessões ativas deste
-          colaborador serão imediatamente revogadas.
+          colaborador serão imediatamente revogadas. {CONNECTED_SYSTEMS_NOTE}
         </p>
 
         {errorMsg && (

@@ -19,6 +19,7 @@ import { AdminReportsPage } from './pages/admin/reports/reports-page.js';
 import { AdminDownloadsPage } from './pages/admin/downloads-page.js';
 import { AdminSettingsPage } from './pages/admin/settings-page.js';
 import { AdminUsersPage } from './pages/admin/admins-page.js';
+import { ConnectedSystemsPage } from './pages/admin/connected-systems-page.js';
 import { AdjustmentRequestsPage } from './pages/admin/adjustment-requests-page.js';
 import { IncompletePunchesPage } from './pages/admin/incomplete-punches-page.js';
 import { TeamSchedulePage } from './pages/admin/schedules/team-schedule-page.js';
@@ -79,6 +80,7 @@ function AppRoutes(): React.JSX.Element {
           <Route path="relatorios" element={<AdminReportsPage />} />
           <Route path="aplicativo" element={<AdminDownloadsPage />} />
           <Route path="administradores" element={<AdminUsersPage />} />
+          <Route path="sistemas" element={<ConnectedSystemsPage />} />
           <Route path="configuracoes" element={<AdminSettingsPage />} />
           <Route path="notificacoes" element={<AdminNotificationsPage />} />
           <Route path="auditoria" element={<AdminAuditPage />} />

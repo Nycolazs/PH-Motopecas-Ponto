@@ -2,7 +2,9 @@
 
 ## Identity
 
-`User` owns a case-insensitive unique login, Argon2id password hash, role (`ADMIN` or `EMPLOYEE`), active flag, display name, timestamps, and optional avatar relation. Employee-only and admin-only lifecycle operations are exposed by separate application modules even though authentication is unified. Disabling the final active admin is forbidden transactionally.
+`User` owns a case-insensitive unique login, Argon2id password hash, role (`ADMIN` or `EMPLOYEE`), active flag, display name, timestamps, and optional avatar relation. Employee-only and admin-only lifecycle operations are exposed by separate application modules even though authentication is unified. Disabling the final active admin is forbidden transactionally. `credential_version` counts password changes and is maintained by a database trigger.
+
+`IdentityClient` is another system of the company that signs people in through the [identity API](identity-api.md): unique name among the connected ones, SHA-256 of its key, who connected or disconnected it, and the last use. Rows are never deleted; a disconnected system keeps its history and frees its name.
 
 `RefreshSession` stores a token-family identifier, hashed current token, user, expiry, revocation/reuse metadata, and bounded device context. Raw refresh tokens never enter PostgreSQL.
 

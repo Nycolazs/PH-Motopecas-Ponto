@@ -43,7 +43,7 @@ export class UsersController {
     @Req() request: Request,
   ): Promise<void> {
     return this.usersService.changeOwnPassword(
-      user.id,
+      user,
       input,
       this.clientContexts.fromRequest(request),
     );

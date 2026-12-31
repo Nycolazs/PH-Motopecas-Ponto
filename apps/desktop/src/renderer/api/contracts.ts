@@ -550,6 +550,29 @@ export const auditLogListSchema = z
   })
   .strict();
 
+// Connected systems (identity clients) schemas
+const identityClientActorSchema = z.object({ id: uuidSchema, name: z.string() }).strict();
+
+export const identityClientSchema = z
+  .object({
+    id: uuidSchema,
+    name: z.string(),
+    keyPrefix: z.string(),
+    createdBy: identityClientActorSchema,
+    createdAt: z.string().datetime({ offset: true }),
+    lastUsedAt: z.string().datetime({ offset: true }).nullable(),
+    revokedAt: z.string().datetime({ offset: true }).nullable(),
+    revokedBy: identityClientActorSchema.nullable(),
+  })
+  .strict();
+
+export const createdIdentityClientSchema = z
+  .object({ client: identityClientSchema, key: z.string().min(1) })
+  .strict();
+
+export type IdentityClient = z.infer<typeof identityClientSchema>;
+export type CreatedIdentityClient = z.infer<typeof createdIdentityClientSchema>;
+
 // Adjustment requests schemas
 export const adjustmentRequestStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED']);
 

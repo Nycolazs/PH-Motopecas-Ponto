@@ -397,13 +397,14 @@ export class UserManagementService {
         select: safeUserSelect,
       });
 
-      if (!input.accessEnabled) {
-        await this.sessions.revokeAllForUser(
-          current.id,
-          SessionRevocationReason.ACCESS_DISABLED,
-          transaction,
-        );
-      }
+      // Either the access was taken away or the password changed: nobody stays signed in.
+      await this.sessions.revokeAllForUser(
+        current.id,
+        input.accessEnabled
+          ? SessionRevocationReason.PASSWORD_RESET
+          : SessionRevocationReason.ACCESS_DISABLED,
+        transaction,
+      );
 
       await this.audit.record(
         {
@@ -415,6 +416,7 @@ export class UserManagementService {
           ...context,
           beforeState: { accessEnabled: current.accessEnabled },
           afterState: { accessEnabled: updated.accessEnabled },
+          ...(passwordHash ? { metadata: { credentialChanged: true } } : {}),
         },
         transaction,
       );
