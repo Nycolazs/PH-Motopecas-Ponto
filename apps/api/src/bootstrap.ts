@@ -9,6 +9,7 @@ import type { EnvironmentVariables } from './config/environment.js';
 import { isLocalOrPrivateNetworkOrigin, webAllowedOrigins } from './config/allowed-origins.js';
 import { ApiExceptionFilter } from './http/api-exception.filter.js';
 import { createValidationPipe } from './http/validation.js';
+import { IDENTITY_KEY_HEADER } from './identity/identity-client.guard.js';
 
 export function configureApplication(app: NestExpressApplication): void {
   const config = app.get(ConfigService<EnvironmentVariables, true>);
@@ -16,7 +17,7 @@ export function configureApplication(app: NestExpressApplication): void {
   const isDev = config.get('NODE_ENV', { infer: true }) !== 'production';
 
   // Behind the Cloudflare Tunnel every request reaches the API from the Docker
-  // gateway; trusting only that hop lets rate limiting see each user's real IP.
+  // gateway; trusting only that hop lets the audit trail tell the real client IPs apart.
   const trustedProxies = config.get('TRUST_PROXY_ADDRESSES', { infer: true });
   app.set(
     'trust proxy',
@@ -71,6 +72,7 @@ export function configureApplication(app: NestExpressApplication): void {
       .setDescription(`API interna do ${PRODUCT_NAME} (controle de ponto e RH).`)
       .setVersion('0.1.0')
       .addBearerAuth()
+      .addApiKey({ type: 'apiKey', in: 'header', name: IDENTITY_KEY_HEADER }, 'identity-key')
       .build();
     SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig), {
       customSiteTitle: `${PRODUCT_NAME} API`,

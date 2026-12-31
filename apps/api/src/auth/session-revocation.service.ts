@@ -19,6 +19,26 @@ export class SessionRevocationService {
     return this.revokeWhere({ userId }, reason, transaction, revokedAt);
   }
 
+  /** Signs the person out everywhere except in the session (rotation family) being used. */
+  public async revokeOthersForUser(
+    userId: string,
+    currentSessionId: string,
+    reason: SessionRevocationReason,
+    transaction: TransactionClient,
+    revokedAt = new Date(),
+  ): Promise<number> {
+    const { familyId } = await transaction.refreshSession.findUniqueOrThrow({
+      where: { id: currentSessionId },
+      select: { familyId: true },
+    });
+    return this.revokeWhere(
+      { userId, familyId: { not: familyId } },
+      reason,
+      transaction,
+      revokedAt,
+    );
+  }
+
   public async revokeFamily(
     familyId: string,
     reason: SessionRevocationReason,
@@ -38,7 +58,7 @@ export class SessionRevocationService {
   }
 
   private async revokeWhere(
-    where: { userId: string } | { familyId: string } | { id: string },
+    where: Pick<Prisma.RefreshSessionWhereInput, 'id' | 'userId' | 'familyId'>,
     reason: SessionRevocationReason,
     transaction?: TransactionClient,
     revokedAt = new Date(),

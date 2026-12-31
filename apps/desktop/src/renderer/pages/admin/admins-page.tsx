@@ -10,6 +10,7 @@ import { Modal } from '../../components/modal.js';
 import { Pagination } from '../../components/pagination.js';
 import { StatusBadge } from '../../components/status-badge.js';
 import { useToast } from '../../components/toast-context.js';
+import { CONNECTED_SYSTEMS_NOTE } from '../../lib/connected-systems.js';
 import { formatDateBR } from '../../lib/format.js';
 import { HelpHint } from '../../help/help-hint.js';
 
@@ -113,7 +114,10 @@ export function AdminUsersPage(): React.JSX.Element {
     }
 
     const action = user.isActive ? 'desativar' : 'ativar';
-    if (!confirm(`Deseja realmente ${action} o administrador ${user.name}?`)) return;
+    if (
+      !confirm(`Deseja realmente ${action} o administrador ${user.name}? ${CONNECTED_SYSTEMS_NOTE}`)
+    )
+      return;
 
     try {
       await api.updateAdminStatus(user.id, !user.isActive);
@@ -518,6 +522,9 @@ export function AdminUsersPage(): React.JSX.Element {
                 placeholder="Digite a nova senha"
                 className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500"
               />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {CONNECTED_SYSTEMS_NOTE}
+              </p>
             </div>
 
             <div className="flex justify-end space-x-3 pt-3 border-t border-slate-100 dark:border-slate-800">

@@ -44,5 +44,6 @@ The integration suite requires PostgreSQL. Locally it creates and migrates the i
 - [`docs/architecture.md`](./docs/architecture.md) describes system boundaries.
 - [`docs/domain-model.md`](./docs/domain-model.md) defines attendance and persistence semantics.
 - [`docs/security-model.md`](./docs/security-model.md) records the threat model and controls.
+- [`docs/identity-api.md`](./docs/identity-api.md) is the contract for other systems that use this login.
 
 The PH Motopeças logo asset has not yet been supplied. The current UI uses a temporary text mark only and must not be treated as final branding.

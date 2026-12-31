@@ -28,7 +28,7 @@ export const FAQ_ARTICLES: HelpArticle[] = [
         id: 'bateu-duas-vezes',
         title: 'Alguém bateu o ponto duas vezes sem querer',
         paragraphs: [
-          'Batidas com menos de 30 segundos de diferença já são recusadas. Se a segunda batida entrou, abra Registros de Ponto, clique em Corrigir nela e use Anular batida com o motivo.',
+          'Uma nova batida a menos de 5 minutos da anterior é recusada. Ela só entra antes disso se a pessoa pedir o ajuste da batida anterior, informando a hora certa e o motivo. Se mesmo assim sobrou uma batida, abra Registros de Ponto, clique em Corrigir nela e use Anular batida com o motivo.',
         ],
       },
       {

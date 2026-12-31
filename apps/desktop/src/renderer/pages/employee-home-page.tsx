@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 import { ApiClientError } from '../api/client.js';
-import type { DailyAttendance } from '../api/contracts.js';
+import type { DailyAttendance, EffectivePunch } from '../api/contracts.js';
 import { dailyStateLabel, dailyStateTone } from '../attendance/presentation.js';
 import { useAuth } from '../auth/use-auth.js';
 import { FeedbackPanel } from '../components/feedback-panel.js';
@@ -45,12 +45,16 @@ function useVisualClock(): Date {
 import { Edit3, GitPullRequest } from 'lucide-react';
 import { AvatarImage } from '../components/avatar-image.js';
 import { AvatarModal } from '../components/avatar-modal.js';
+import { RepeatedPunchModal } from '../components/repeated-punch-modal.js';
 import { RequestAdjustmentModal } from '../components/request-adjustment-modal.js';
 import { MyAdjustmentRequestsModal } from '../components/my-adjustment-requests-modal.js';
 import { HelpHint } from '../help/help-hint.js';
 import type { ArmPostPunchLogout } from '../auth/use-post-punch-idle-logout.js';
 import { MyScheduleCard } from '../components/my-schedule-card.js';
 import { NewJourneyNotice } from '../components/new-journey-notice.js';
+
+/** Time to read and answer the repeated punch question before the shared computer signs out. */
+const REPEATED_PUNCH_IDLE_TIMEOUT_MS = 60_000;
 
 function TodayTimeline({
   day,
@@ -134,7 +138,7 @@ function SummaryCard({
 }
 
 export function EmployeeHomePage(): React.JSX.Element {
-  const { api, session } = useAuth();
+  const { api, session, logout } = useAuth();
   const { onPunchSuccess } = useOutletContext<{ onPunchSuccess: ArmPostPunchLogout }>();
   const queryClient = useQueryClient();
   const now = useVisualClock();
@@ -145,6 +149,9 @@ export function EmployeeHomePage(): React.JSX.Element {
     effectiveOccurredAt: string;
     kind: 'CLOCK_IN' | 'CLOCK_OUT';
   } | null>(null);
+  /** The punch already registered when the server refused a repeated one. */
+  const [repeatedPunch, setRepeatedPunch] = useState<EffectivePunch | null>(null);
+  const [forgotPunch, setForgotPunch] = useState(false);
   const [showMyRequestsModal, setShowMyRequestsModal] = useState(false);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [avatarVersion, setAvatarVersion] = useState(() => Date.now());
@@ -160,6 +167,13 @@ export function EmployeeHomePage(): React.JSX.Element {
     queryKey: ['attendance', employeeId, 'monthly', month],
     queryFn: ({ signal }) => api.getMonthly(month, signal),
     refetchInterval: 30_000,
+  });
+  // The previous punch may be waiting for an adjustment too: what counts is the time asked for it.
+  const pendingRequests = useQuery({
+    queryKey: ['my-adjustment-requests', employeeId, 'PENDING'],
+    queryFn: () => api.getMyAdjustmentRequests({ status: 'PENDING', limit: 100 }),
+    enabled: repeatedPunch !== null,
+    staleTime: 0,
   });
   const punch = useMutation({
     mutationFn: async () => {
@@ -179,9 +193,19 @@ export function EmployeeHomePage(): React.JSX.Element {
       if (!(error instanceof ApiClientError) || error.kind === 'HTTP') {
         pendingIdempotencyKey.current = null;
       }
-      if (error instanceof ApiClientError && error.status === 409) {
+      if (!(error instanceof ApiClientError) || error.status !== 409) return;
+      if (error.code !== 'DUPLICATE_PUNCH_WINDOW') {
         void queryClient.invalidateQueries({ queryKey: ['attendance', employeeId, 'today'] });
+        return;
       }
+      // The server message is already on the screen; the question only opens with fresh data.
+      void today.refetch().then(({ data, isSuccess }) => {
+        const last = data?.chronology.punches.at(-1);
+        if (!isSuccess || last === undefined) return;
+        onPunchSuccess(REPEATED_PUNCH_IDLE_TIMEOUT_MS);
+        setForgotPunch(false);
+        setRepeatedPunch(last);
+      });
     },
   });
 
@@ -189,6 +213,14 @@ export function EmployeeHomePage(): React.JSX.Element {
     setSuccessTime(null);
     punch.reset();
     punch.mutate();
+  };
+
+  const sharedComputer = window.phPonto?.auth !== undefined;
+  const closeRepeatedPunch = (): void => {
+    setRepeatedPunch(null);
+    punch.reset();
+    // Same as after a punch: the next person must never find this session open.
+    if (sharedComputer) void logout();
   };
 
   if (today.isPending) {
@@ -211,6 +243,12 @@ export function EmployeeHomePage(): React.JSX.Element {
       : day.balanceMinutes > 0
         ? 'positive'
         : 'negative';
+  const previousPunch = day.chronology.punches.at(-2);
+  const previousPunchAt =
+    pendingRequests.data?.items.find((request) => request.timePunchId === previousPunch?.id)
+      ?.requestedOccurredAt ??
+    previousPunch?.effectiveOccurredAt ??
+    null;
   const punchUnavailable = punch.error instanceof ApiClientError && punch.error.kind === 'NETWORK';
 
   return (
@@ -366,6 +404,28 @@ export function EmployeeHomePage(): React.JSX.Element {
         onClose={() => setSelectedPunchForAdjustment(null)}
         punch={selectedPunchForAdjustment}
         businessDate={day.businessDate}
+      />
+
+      <RepeatedPunchModal
+        punch={forgotPunch ? null : repeatedPunch}
+        employeeName={formatDisplayName(session?.user.name ?? '') || 'Colaborador'}
+        sharedComputer={sharedComputer}
+        onClose={closeRepeatedPunch}
+        onForgotten={() => setForgotPunch(true)}
+      />
+      <RequestAdjustmentModal
+        isOpen={forgotPunch && repeatedPunch !== null}
+        onClose={() => setForgotPunch(false)}
+        punch={forgotPunch ? repeatedPunch : null}
+        businessDate={day.businessDate}
+        forgotten={{
+          previousPunchAt,
+          onRequested: () => {
+            setRepeatedPunch(null);
+            setForgotPunch(false);
+            startPunch();
+          },
+        }}
       />
 
       <MyAdjustmentRequestsModal

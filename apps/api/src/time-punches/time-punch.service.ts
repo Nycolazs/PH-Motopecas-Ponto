@@ -6,12 +6,19 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  BUSINESS_TIME_ZONE,
+  DISPLAY_LOCALE,
+  nextPunchAllowedAt,
+  REPEATED_PUNCH_WINDOW_MINUTES,
+} from '@ph-ponto/shared';
 
 import { AuditService } from '../audit/audit.service.js';
 import { toDailyAttendanceView } from '../attendance/attendance.view.js';
 import type { AuthenticatedUser, ClientContext } from '../auth/auth.types.js';
 import { PrismaService } from '../database/prisma.service.js';
 import {
+  AdjustmentRequestStatus,
   AuditAction,
   AuditTargetType,
   IdempotencyOperation,
@@ -43,8 +50,14 @@ import {
 } from './effective-time-punch.service.js';
 import { toIdempotencyJson, type MutationHttpResult } from './time-punch.types.js';
 
-const DUPLICATE_WINDOW_MILLISECONDS = 30_000;
+const REPEATED_PUNCH_WINDOW_MILLISECONDS = REPEATED_PUNCH_WINDOW_MINUTES * 60_000;
 const CREATED_STATUS = 201;
+
+const timeFormatter = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
+  timeZone: BUSINESS_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 function normalizeReason(reason: string): string {
   const normalized = reason.trim();
@@ -165,7 +178,7 @@ export class TimePunchService {
 
         const occurredAt = this.clock();
         const businessDate = businessDateFromInstant(occurredAt);
-        await this.rejectDuplicateEmployeePunch(transaction, actor.id, occurredAt);
+        await this.rejectRepeatedPunch(transaction, actor.id, occurredAt);
         const currentPunches = await this.effectivePunches.listForBusinessDate(
           actor.id,
           businessDate,
@@ -487,31 +500,51 @@ export class TimePunchService {
     });
   }
 
-  private async rejectDuplicateEmployeePunch(
+  /**
+   * Refuses a punch right after another one, unless the person has already asked to move the
+   * previous one back (a forgotten punch). Installed apps show this message as it is.
+   */
+  private async rejectRepeatedPunch(
     transaction: Prisma.TransactionClient,
     employeeId: string,
     occurredAt: Date,
   ): Promise<void> {
-    const prior = await transaction.timePunch.findFirst({
-      where: {
-        employeeId,
-        origin: TimePunchOrigin.EMPLOYEE,
-        occurredAt: {
-          gte: new Date(occurredAt.getTime() - DUPLICATE_WINDOW_MILLISECONDS),
-          lte: occurredAt,
+    const windowStart = new Date(occurredAt.getTime() - REPEATED_PUNCH_WINDOW_MILLISECONDS);
+    const previous = await transaction.timePunch.findFirst({
+      where: { employeeId, void: null, occurredAt: { gt: windowStart, lte: occurredAt } },
+      select: {
+        occurredAt: true,
+        adjustments: {
+          select: { correctedOccurredAt: true },
+          orderBy: { sequence: 'desc' },
+          take: 1,
+        },
+        adjustmentRequests: {
+          select: { requestedOccurredAt: true },
+          where: { status: AdjustmentRequestStatus.PENDING },
         },
       },
-      select: { occurredAt: true },
       orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
     });
-    if (
-      prior !== null &&
-      occurredAt.getTime() - prior.occurredAt.getTime() < DUPLICATE_WINDOW_MILLISECONDS
-    ) {
-      throw new ConflictException({
-        code: 'DUPLICATE_PUNCH_WINDOW',
-        message: 'Aguarde alguns instantes antes de bater o ponto novamente.',
-      });
-    }
+    if (previous === null) return;
+
+    const effectiveAt = previous.adjustments[0]?.correctedOccurredAt ?? previous.occurredAt;
+    const earliest = new Date(
+      Math.min(
+        previous.occurredAt.getTime(),
+        effectiveAt.getTime(),
+        ...previous.adjustmentRequests.map((request) => request.requestedOccurredAt.getTime()),
+      ),
+    );
+    if (earliest.getTime() <= windowStart.getTime()) return;
+
+    const time = timeFormatter.format(effectiveAt);
+    throw new ConflictException({
+      code: 'DUPLICATE_PUNCH_WINDOW',
+      message:
+        `Você já bateu o ponto às ${time}. Se foi engano, não precisa fazer nada. ` +
+        `Se esqueceu uma batida antes dessa, clique no lápis ao lado das ${time}, peça o ajuste com a hora certa (pelo menos ${String(REPEATED_PUNCH_WINDOW_MINUTES)} minutos antes) e bata de novo. ` +
+        `Se for mesmo outra batida, espere até ${timeFormatter.format(nextPunchAllowedAt(earliest))}.`,
+    });
   }
 }

@@ -55,6 +55,7 @@ export const ADMIN_TEAM_ARTICLES: HelpArticle[] = [
         title: 'Redefinir a senha de um colaborador',
         paragraphs: [
           'Na linha do colaborador, clique em Redefinir senha, digite a nova senha duas vezes e confirme. Avise a pessoa da nova senha; ela pode trocá-la depois no aplicativo.',
+          'A senha nova vale também nos sistemas conectados, e a pessoa sai de onde estava com a senha antiga.',
         ],
       },
       {
@@ -69,6 +70,7 @@ export const ADMIN_TEAM_ARTICLES: HelpArticle[] = [
         title: 'Desativar quem saiu da empresa',
         paragraphs: [
           'Use Desativar na linha do colaborador para bloquear o acesso sem apagar nada: batidas, documentos e histórico continuam guardados. Se a pessoa voltar, use Ativar.',
+          'O bloqueio vale também nos sistemas conectados, em cerca de um minuto.',
           'Para registrar um desligamento formal, com motivo e data, use Desligar Colaborador na ficha dele.',
         ],
         warning: 'Nenhum colaborador é apagado: o histórico de ponto precisa ser mantido.',
@@ -112,7 +114,7 @@ export const ADMIN_TEAM_ARTICLES: HelpArticle[] = [
           'Histórico: linha do tempo com admissão, mudanças de cargo, documentos, férias, acessos e medidas disciplinares.',
           'Documentos: todos os PDFs emitidos para a pessoa, com visualização e download.',
           'Avaliações: as avaliações de desempenho registradas.',
-          'Acesso ao App: liberar ou tirar o acesso, gerar outra senha e encerrar sessões abertas.',
+          'Acesso ao App: liberar ou tirar o acesso, gerar outra senha e encerrar sessões abertas. Acesso e senha valem também nos sistemas conectados.',
         ],
       },
       {
@@ -127,6 +129,7 @@ export const ADMIN_TEAM_ARTICLES: HelpArticle[] = [
         title: 'Registrar eventos e desligamento',
         paragraphs: [
           'Registrar Evento anota fatos do vínculo, como mudança de função. Desligar Colaborador registra a saída com o motivo (sem justa causa, pedido de demissão, acordo…) e bloqueia o acesso. Reativar Vínculo desfaz um desligamento.',
+          'O bloqueio vale também nos sistemas conectados. Depois de Reativar Vínculo, libere o acesso com uma senha nova para a pessoa voltar a entrar.',
         ],
       },
     ],
@@ -368,10 +371,74 @@ export const ADMIN_SETTINGS_ARTICLES: HelpArticle[] = [
         title: 'Redefinir senha e desativar',
         paragraphs: [
           'Use Redefinir senha quando alguém esquecer a senha. Desativar bloqueia o acesso. O sistema não deixa desativar o último administrador ativo, para ninguém ficar sem acesso ao painel.',
+          'Senha nova e desativação valem também nos sistemas conectados.',
         ],
       },
     ],
-    related: ['acessar-o-sistema', 'trilha-de-auditoria'],
+    related: ['acessar-o-sistema', 'sistemas-conectados', 'trilha-de-auditoria'],
+  },
+  {
+    slug: 'sistemas-conectados',
+    title: 'Sistemas conectados',
+    summary: `Deixe outros sistemas da empresa usarem o login e a senha do ${PRODUCT_NAME}.`,
+    category: 'configuracoes',
+    audience: ['admin'],
+    keywords: [
+      'conectar sistema',
+      'desconectar',
+      'integração',
+      'chave',
+      'api',
+      'login único',
+      'outros sistemas',
+    ],
+    screen: { label: 'Sistemas conectados', path: '/admin/sistemas' },
+    sections: [
+      {
+        id: 'o-que-e',
+        title: 'O que é',
+        image: { key: 'sistemas-conectados', alt: 'Lista de sistemas conectados' },
+        paragraphs: [
+          `Um sistema conectado confere o login e a senha das pessoas aqui no ${PRODUCT_NAME}. Quem foi importado para lá entra com a mesma senha.`,
+        ],
+        bullets: [
+          'Trocou a senha aqui: a antiga para de valer lá também.',
+          'Desativou, tirou o acesso ou desligou a pessoa aqui: em cerca de um minuto ela sai do outro sistema.',
+          'Reativou aqui, com o acesso liberado: ela volta a entrar lá.',
+          'O que cada pessoa pode fazer no outro sistema continua sendo definido nele.',
+        ],
+        tip: `Só entra nos outros sistemas quem tem o acesso liberado no ${PRODUCT_NAME}.`,
+      },
+      {
+        id: 'conectar',
+        title: 'Conectar um sistema',
+        steps: [
+          {
+            title: 'Clique em Conectar sistema',
+            text: 'Dê um nome fácil de reconhecer, como Sistema de vendas.',
+          },
+          {
+            title: 'Copie a chave',
+            text: 'Ela aparece uma única vez. Clique em Copiar antes de fechar a janela.',
+          },
+          {
+            title: 'Coloque a chave no outro sistema',
+            text: 'Quem cuida do outro sistema configura a chave no servidor dele. Depois disso, o Último uso começa a aparecer na lista.',
+          },
+        ],
+        warning:
+          'Quem tem a chave vê o nome e o login de todos. Não mande por mensagem e use uma chave para cada sistema.',
+      },
+      {
+        id: 'desconectar',
+        title: 'Desconectar ou trocar a chave',
+        paragraphs: [
+          'Desconectar faz a chave parar de valer na hora. Quem usa o login daqui não consegue mais entrar naquele sistema, e as mudanças feitas aqui deixam de chegar lá.',
+          'Para trocar a chave, desconecte, conecte de novo com o mesmo nome e coloque a chave nova no outro sistema. Ninguém precisa ser importado outra vez.',
+        ],
+      },
+    ],
+    related: ['administradores', 'colaboradores', 'trilha-de-auditoria'],
   },
   {
     slug: 'alertas-no-whatsapp',
@@ -449,6 +516,7 @@ export const ADMIN_SETTINGS_ARTICLES: HelpArticle[] = [
         image: { key: 'auditoria', alt: 'Registro de auditoria com filtros' },
         paragraphs: [
           'Cada linha mostra a data e hora, a ação, o resultado, quem fez, sobre quem e o motivo informado. Use Filtrar por Tipo de Ação para achar, por exemplo, todas as correções de ponto, e Ver Detalhes para os dados completos.',
+          'Os logins feitos nos sistemas conectados também aparecem aqui, com o nome do sistema.',
           'A auditoria não pode ser editada nem apagada por ninguém, nem pelos administradores.',
         ],
       },

@@ -291,6 +291,37 @@ describe('UserManagementService', () => {
       }),
       fixture.transaction,
     );
+    expect(fixture.audit.record.mock.calls[0]?.[0]).not.toHaveProperty('metadata');
+  });
+
+  it('revokes every session when the password is changed through the access route', async () => {
+    const fixture = createFixture();
+    fixture.transaction.user.findFirst.mockResolvedValue(userRecord({ accessEnabled: true }));
+
+    await fixture.service.toggleAccess(
+      'EMPLOYEE',
+      actor,
+      '30000000-0000-4000-8000-000000000001',
+      { accessEnabled: true, password: 'new-safe-password' },
+      context,
+    );
+
+    expect(fixture.transaction.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { accessEnabled: true, passwordHash: 'argon2id-hash' } }),
+    );
+    expect(fixture.sessions.revokeAllForUser).toHaveBeenCalledWith(
+      '30000000-0000-4000-8000-000000000001',
+      SessionRevocationReason.PASSWORD_RESET,
+      fixture.transaction,
+    );
+    expect(fixture.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AuditAction.EMPLOYEE_ACCESS_UPDATED,
+        metadata: { credentialChanged: true },
+      }),
+      fixture.transaction,
+    );
+    expect(JSON.stringify(fixture.audit.record.mock.calls)).not.toContain('new-safe-password');
   });
 
   it('requires password when enabling access for user with disabled access', async () => {

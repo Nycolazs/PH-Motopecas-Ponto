@@ -1,18 +1,32 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 
-import type { ClientContext } from '../auth/auth.types.js';
+import type { AuthenticatedUser, ClientContext } from '../auth/auth.types.js';
 import { PasswordService } from '../auth/password.service.js';
+import { SessionRevocationService } from '../auth/session-revocation.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { AuditAction, AuditTargetType } from '../generated/prisma/client.js';
+import {
+  AuditAction,
+  AuditTargetType,
+  SessionRevocationReason,
+} from '../generated/prisma/client.js';
 import type { ChangeOwnPasswordDto } from './user.dto.js';
 import { safeUserSelect, toUserView, type UserViewDto } from './user.view.js';
+
+function invalidCurrentPassword(): BadRequestException {
+  return new BadRequestException({
+    code: 'INVALID_CURRENT_PASSWORD',
+    message: 'A senha atual informada está incorreta.',
+  });
+}
 
 @Injectable()
 export class UsersService {
   public constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(PasswordService) private readonly passwords: PasswordService,
+    @Inject(SessionRevocationService)
+    private readonly sessions: SessionRevocationService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -33,12 +47,12 @@ export class UsersService {
   }
 
   public async changeOwnPassword(
-    userId: string,
+    actor: Pick<AuthenticatedUser, 'id' | 'sessionId'>,
     input: ChangeOwnPasswordDto,
     context: ClientContext,
   ): Promise<void> {
     const user = await this.prisma.user.findFirst({
-      where: { id: userId, isActive: true },
+      where: { id: actor.id, isActive: true },
       select: { id: true, role: true, passwordHash: true },
     });
 
@@ -51,19 +65,31 @@ export class UsersService {
 
     const verification = await this.passwords.verify(input.currentPassword, user.passwordHash);
     if (!verification.valid) {
-      throw new BadRequestException({
-        code: 'INVALID_CURRENT_PASSWORD',
-        message: 'A senha atual informada está incorreta.',
-      });
+      throw invalidCurrentPassword();
     }
 
     const newPasswordHash = await this.passwords.hash(input.newPassword);
 
     await this.prisma.$transaction(async (transaction) => {
-      await transaction.user.update({
-        where: { id: user.id },
+      // A sign-in or refresh of this person holds a share of this lock until it commits, so no
+      // session opened with the old password can slip past the revocation below.
+      await transaction.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR UPDATE`;
+
+      // An administrator may have reset the password since it was checked above.
+      const changed = await transaction.user.updateMany({
+        where: { id: user.id, passwordHash: user.passwordHash },
         data: { passwordHash: newPasswordHash },
       });
+      if (changed.count !== 1) {
+        throw invalidCurrentPassword();
+      }
+
+      await this.sessions.revokeOthersForUser(
+        user.id,
+        actor.sessionId,
+        SessionRevocationReason.PASSWORD_RESET,
+        transaction,
+      );
 
       await this.audit.record(
         {

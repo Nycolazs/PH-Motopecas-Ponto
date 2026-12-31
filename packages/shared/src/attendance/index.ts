@@ -25,6 +25,7 @@ export { aggregateAttendancePeriod, aggregateMonthlyAttendance } from './period.
 export type { AggregateMonthlyAttendanceInput } from './period.js';
 export { buildPunchChronology, resolveEffectivePunches } from './punches.js';
 export type { ResolveEffectivePunchesInput } from './punches.js';
+export { nextPunchAllowedAt, REPEATED_PUNCH_WINDOW_MINUTES } from './repeated-punch.js';
 export {
   ABSENCE_JUSTIFICATION_KINDS,
   ATTENDANCE_INTEGRITY_CODES,

@@ -522,7 +522,7 @@ export const ADMIN_PUNCH_ARTICLES: HelpArticle[] = [
         title: 'Entradas e saídas',
         paragraphs: [
           'As batidas se alternam automaticamente: a primeira do dia é entrada, a segunda é saída, a terceira é entrada de novo, e assim por diante. Um dia normal tem quatro batidas: entrada, saída para o almoço, volta do almoço e saída.',
-          'Duas batidas com menos de 30 segundos de diferença são recusadas, para evitar registro em dobro por clique repetido.',
+          'Uma nova batida a menos de 5 minutos da anterior é recusada, para evitar registro em dobro. Quem esqueceu uma batida antes precisa pedir o ajuste dela (hora certa e motivo) para bater de novo; o pedido aparece em Solicitações de Ajuste.',
         ],
       },
       {

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { REPEATED_PUNCH_WINDOW_MINUTES } from '@ph-ponto/shared';
 import { AlertCircle, Clock } from 'lucide-react';
 
+import { ApiClientError } from '../api/client.js';
 import { useAuth } from '../auth/use-auth.js';
 import { formatDateBR, formatInstantTime } from '../lib/format.js';
 import { Modal } from './modal.js';
@@ -18,6 +20,11 @@ interface RequestAdjustmentModalProps {
     kind: 'CLOCK_IN' | 'CLOCK_OUT';
   } | null;
   businessDate: string;
+  /**
+   * The person forgot an earlier punch and wants to punch again right after this one: this punch
+   * takes the time of the forgotten one and `onRequested` registers the new punch.
+   */
+  forgotten?: { previousPunchAt: string | null; onRequested: () => void } | undefined;
 }
 
 export function RequestAdjustmentModal({
@@ -25,6 +32,7 @@ export function RequestAdjustmentModal({
   onClose,
   punch,
   businessDate,
+  forgotten,
 }: RequestAdjustmentModalProps): React.JSX.Element | null {
   const { api } = useAuth();
   const { showToast } = useToast();
@@ -34,15 +42,16 @@ export function RequestAdjustmentModal({
   const [reason, setReason] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const isForgotten = forgotten !== undefined;
+
   // Set initial time from punch when opening
   useEffect(() => {
     if (punch) {
-      const initialTime = formatInstantTime(punch.effectiveOccurredAt);
-      setTimeValue(initialTime);
+      setTimeValue(isForgotten ? '' : formatInstantTime(punch.effectiveOccurredAt));
       setReason('');
       setErrorMessage(null);
     }
-  }, [punch]);
+  }, [punch, isForgotten]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -56,12 +65,39 @@ export function RequestAdjustmentModal({
 
       // Construct ISO timestamp with -03:00 timezone for São Paulo
       const requestedOccurredAt = `${businessDate}T${timeValue}:00-03:00`;
+      if (forgotten !== undefined) {
+        const requested = Date.parse(requestedOccurredAt);
+        const latest =
+          Date.parse(punch.effectiveOccurredAt) - REPEATED_PUNCH_WINDOW_MINUTES * 60_000;
+        if (requested > latest) {
+          throw new Error(
+            `Informe a hora da batida que você esqueceu, pelo menos ${REPEATED_PUNCH_WINDOW_MINUTES} minutos antes das ${formatInstantTime(punch.effectiveOccurredAt)}.`,
+          );
+        }
+        if (
+          forgotten.previousPunchAt !== null &&
+          requested <= Date.parse(forgotten.previousPunchAt)
+        ) {
+          throw new Error(
+            `A hora precisa ser depois da sua batida das ${formatInstantTime(forgotten.previousPunchAt)}.`,
+          );
+        }
+      }
 
-      return api.createAdjustmentRequest({
-        timePunchId: punch.id,
-        requestedOccurredAt,
-        reason: reason.trim(),
-      });
+      try {
+        return await api.createAdjustmentRequest({
+          timePunchId: punch.id,
+          requestedOccurredAt,
+          reason: reason.trim(),
+        });
+      } catch (error) {
+        // The answer of an earlier attempt was lost: the request is there, so go on to the punch
+        // and let the server decide.
+        const alreadySent =
+          error instanceof ApiClientError && error.code === 'PENDING_REQUEST_EXISTS';
+        if (isForgotten && alreadySent) return;
+        throw error;
+      }
     },
     onSuccess: () => {
       showToast(
@@ -71,7 +107,7 @@ export function RequestAdjustmentModal({
       );
       void queryClient.invalidateQueries({ queryKey: ['attendance'] });
       void queryClient.invalidateQueries({ queryKey: ['my-adjustment-requests'] });
-      onClose();
+      if (!isForgotten) onClose();
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : 'Não foi possível enviar a solicitação.';
@@ -86,23 +122,43 @@ export function RequestAdjustmentModal({
   const kindLabel = punch.kind === 'CLOCK_IN' ? 'Entrada' : 'Saída';
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Solicitar Ajuste de Ponto">
+    <Modal
+      isOpen={isOpen}
+      onClose={() => {
+        if (!mutation.isPending) onClose();
+      }}
+      title={isForgotten ? 'Ajustar e bater o ponto' : 'Solicitar Ajuste de Ponto'}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
           setErrorMessage(null);
-          mutation.mutate();
+          // On the call, not on the mutation: it must not run after this person leaves the screen,
+          // or the punch would go to whoever signs in next on the shared computer.
+          mutation.mutate(undefined, { onSuccess: () => forgotten?.onRequested() });
         }}
         className="space-y-4"
       >
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Caso tenha registrado o horário incorretamente, informe o horário real e a justificativa
-          para avaliação da administração.
-          <HelpHint article="pedir-ajuste" section="esqueci" title="E se eu não bati nenhuma vez?">
-            Este pedido corrige uma batida que existe. Se você não bateu, avise o administrador para
-            ele inserir a batida que faltou.
-          </HelpHint>
-        </p>
+        {isForgotten ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            A batida das {currentFormattedTime} passa a ser a que você esqueceu. Informe a que horas
+            ela deveria ter sido e o motivo. O pedido vai para o administrador e a sua batida de
+            agora é registrada.
+          </p>
+        ) : (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Caso tenha registrado o horário incorretamente, informe o horário real e a justificativa
+            para avaliação da administração.
+            <HelpHint
+              article="pedir-ajuste"
+              section="esqueci"
+              title="E se eu não bati nenhuma vez?"
+            >
+              Este pedido corrige uma batida que existe. Se você não bateu, avise o administrador
+              para ele inserir a batida que faltou.
+            </HelpHint>
+          </p>
+        )}
 
         {errorMessage && (
           <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-lg flex items-start gap-2 text-sm text-rose-700 dark:text-rose-300">
@@ -127,11 +183,15 @@ export function RequestAdjustmentModal({
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
-            Horário Correto Pretendido:
+          <label
+            htmlFor="request-adjustment-modal-horario"
+            className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1"
+          >
+            {isForgotten ? 'Hora da batida esquecida:' : 'Horário Correto Pretendido:'}
           </label>
           <div className="relative">
             <input
+              id="request-adjustment-modal-horario"
               type="time"
               required
               value={timeValue}
@@ -178,7 +238,11 @@ export function RequestAdjustmentModal({
             disabled={mutation.isPending}
             className="px-4 py-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-950 rounded-lg text-sm font-bold shadow-sm transition disabled:opacity-50"
           >
-            {mutation.isPending ? 'Enviando...' : 'Enviar Solicitação'}
+            {mutation.isPending
+              ? 'Enviando...'
+              : isForgotten
+                ? 'Pedir ajuste e bater o ponto'
+                : 'Enviar Solicitação'}
           </button>
         </div>
       </form>

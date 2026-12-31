@@ -28,7 +28,8 @@ reference       Approved source assets and non-code references
 
 ## Backend modules
 
-- `auth`: login, access JWTs, rotating refresh sessions, logout, throttling.
+- `auth`: login, access JWTs, rotating refresh sessions, logout.
+- `identity`: identity provider for other systems of the company (keys, people list, password check); contract in [identity-api.md](identity-api.md).
 - `users`, `employees`, `admins`: identity and role-specific lifecycle rules.
 - `avatars`: validation, image normalization, storage abstraction, protected delivery.
 - `schedules`, `business-hours`: schedule versions and weekday definitions.
@@ -49,7 +50,9 @@ Controllers validate transport data and call focused application services. Appli
 - Refresh tokens rotate on every use. Only their hashes are stored; reuse revokes the token family.
 - Electron main performs login/refresh/logout, encrypts the rotating refresh credential with `safeStorage`, and persists only ciphertext in a private `userData` file. Unsupported/insecure storage falls back to memory-only authentication. Refresh is single-flight so concurrent renderer 401s cannot replay one rotating token, and preload exposes only four purpose-specific auth methods.
 - Authorization is enforced in the API with role and ownership predicates. UI gating is usability only.
-- Login throttling combines IP and normalized login identifiers without logging credentials.
+- Sign-ins are never locked after failed attempts (owner's decision, 2026-10-12); failures are only audited, without credentials.
+- Connected systems are a separate kind of caller: they authenticate with their own key, reach only `/identity/*`, and never act as a person.
+- `users.credential_version` is incremented by a database trigger whenever `password_hash` changes, so API, scripts and manual SQL are all covered. Connected systems end their sessions when it changes.
 
 ## Attendance flow
 
@@ -61,7 +64,7 @@ A database transaction:
 2. Acquires a transaction-scoped PostgreSQL advisory lock for `(actorId, operation, key)`, then reads the idempotency record. A mismatched fingerprint returns `IDEMPOTENCY_KEY_REUSED`; a matching committed record replays it.
 3. Serializes that employee's punch stream with a row/advisory lock so different keys cannot race.
 4. Captures one instant from an injectable server clock, forces the PostgreSQL client session to UTC, persists UTC `timestamptz`, and derives the business date only in `America/Sao_Paulo`.
-5. Rejects another employee-origin punch inside the 30-second accidental-duplicate window, then derives the next alternating kind.
+5. Rejects a punch less than 5 minutes (`REPEATED_PUNCH_WINDOW_MINUTES`) after any valid punch of the employee, including administrative insertions, then derives the next alternating kind. A correction, or a PENDING adjustment request, that moves the previous punch at least 5 minutes back releases it.
 6. Inserts the immutable punch and completed bounded idempotent response atomically. A same-key replay returns the stored status/body and creates no second record.
 
 The idempotency state machine has one committed terminal state, `COMPLETED`. The transient claim exists only inside the database transaction: a rollback removes it, so stale claim recovery is unnecessary. A concurrent caller waits on the advisory lock up to a bounded database timeout, then either observes `COMPLETED` or receives `IDEMPOTENCY_BUSY`. Only successful mutation responses are stored; deterministic validation failures may be retried after state changes. Records expire through a separate cleanup job after the documented replay window, never during an active transaction.

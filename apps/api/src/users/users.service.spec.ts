@@ -3,8 +3,12 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import type { AuditService } from '../audit/audit.service.js';
 import type { PasswordService } from '../auth/password.service.js';
+import type { SessionRevocationService } from '../auth/session-revocation.service.js';
 import type { PrismaService } from '../database/prisma.service.js';
 import { UsersService } from './users.service.js';
+
+const actor = { id: 'user-1', sessionId: 'session-1' };
+const noSessions = {} as unknown as SessionRevocationService;
 
 describe('UsersService', () => {
   it('returns only the safe active-user profile view', async () => {
@@ -22,6 +26,7 @@ describe('UsersService', () => {
     const service = new UsersService(
       { user: { findFirst } } as unknown as PrismaService,
       {} as unknown as PasswordService,
+      noSessions,
       {} as unknown as AuditService,
     );
 
@@ -36,18 +41,18 @@ describe('UsersService', () => {
     expect(result).not.toHaveProperty('passwordHash');
   });
 
-  it('changes password successfully when current password is valid', async () => {
+  it('changes the password and signs the person out of every other session', async () => {
     const findFirst = vi.fn().mockResolvedValue({
       id: 'user-1',
       role: 'EMPLOYEE',
       passwordHash: 'old-hash',
     });
-    const update = vi.fn().mockResolvedValue({ id: 'user-1' });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const transaction = { $queryRaw: vi.fn(), user: { updateMany } };
     const $transaction = vi
       .fn()
-      .mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => {
-        return callback({ user: { update } });
-      });
+      .mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback(transaction));
+    const sessions = { revokeOthersForUser: vi.fn().mockResolvedValue(1) };
     const prisma = { user: { findFirst }, $transaction } as unknown as PrismaService;
     const passwords = {
       verify: vi.fn().mockResolvedValue({ valid: true, needsRehash: false }),
@@ -55,20 +60,31 @@ describe('UsersService', () => {
     } as unknown as PasswordService;
     const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService;
 
-    const service = new UsersService(prisma, passwords, audit);
+    const service = new UsersService(
+      prisma,
+      passwords,
+      sessions as unknown as SessionRevocationService,
+      audit,
+    );
 
     await service.changeOwnPassword(
-      'user-1',
+      actor,
       { currentPassword: 'correct-password', newPassword: 'new-secure-password' },
       { requestId: 'req-1', userAgent: 'test', ipHash: 'ip-hash' },
     );
 
     expect(passwords.verify).toHaveBeenCalledWith('correct-password', 'old-hash');
     expect(passwords.hash).toHaveBeenCalledWith('new-secure-password');
-    expect(update).toHaveBeenCalledWith({
-      where: { id: 'user-1' },
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'user-1', passwordHash: 'old-hash' },
       data: { passwordHash: 'new-hash' },
     });
+    expect(sessions.revokeOthersForUser).toHaveBeenCalledWith(
+      'user-1',
+      'session-1',
+      'PASSWORD_RESET',
+      transaction,
+    );
     expect(audit.record).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: 'user-1',
@@ -78,6 +94,41 @@ describe('UsersService', () => {
       }),
       expect.anything(),
     );
+  });
+
+  it('refuses the change when the password was reset while it was being checked', async () => {
+    const prisma = {
+      user: {
+        findFirst: vi
+          .fn()
+          .mockResolvedValue({ id: 'user-1', role: 'EMPLOYEE', passwordHash: 'old-hash' }),
+      },
+      $transaction: vi.fn().mockImplementation((callback: (tx: unknown) => Promise<unknown>) =>
+        callback({
+          $queryRaw: vi.fn(),
+          user: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+        }),
+      ),
+    } as unknown as PrismaService;
+    const passwords = {
+      verify: vi.fn().mockResolvedValue({ valid: true, needsRehash: false }),
+      hash: vi.fn().mockResolvedValue('new-hash'),
+    } as unknown as PasswordService;
+    const audit = { record: vi.fn() };
+
+    await expect(
+      new UsersService(
+        prisma,
+        passwords,
+        noSessions,
+        audit as unknown as AuditService,
+      ).changeOwnPassword(
+        actor,
+        { currentPassword: 'old-password', newPassword: 'new-password' },
+        { ipHash: 'ip-hash' },
+      ),
+    ).rejects.toMatchObject({ response: { code: 'INVALID_CURRENT_PASSWORD' } });
+    expect(audit.record).not.toHaveBeenCalled();
   });
 
   it('rejects password change when current password is invalid', async () => {
@@ -93,11 +144,11 @@ describe('UsersService', () => {
     } as unknown as PasswordService;
     const audit = { record: vi.fn() } as unknown as AuditService;
 
-    const service = new UsersService(prisma, passwords, audit);
+    const service = new UsersService(prisma, passwords, noSessions, audit);
 
     await expect(
       service.changeOwnPassword(
-        'user-1',
+        actor,
         { currentPassword: 'wrong-password', newPassword: 'new-secure-password' },
         { requestId: 'req-1', userAgent: 'test', ipHash: 'ip-hash' },
       ),
@@ -112,11 +163,11 @@ describe('UsersService', () => {
     const passwords = { verify: vi.fn() } as unknown as PasswordService;
     const audit = { record: vi.fn() } as unknown as AuditService;
 
-    const service = new UsersService(prisma, passwords, audit);
+    const service = new UsersService(prisma, passwords, noSessions, audit);
 
     await expect(
       service.changeOwnPassword(
-        'non-existent',
+        { id: 'non-existent', sessionId: 'session-1' },
         { currentPassword: 'any', newPassword: 'new-secure-password' },
         { requestId: 'req-1', userAgent: 'test', ipHash: 'ip-hash' },
       ),
