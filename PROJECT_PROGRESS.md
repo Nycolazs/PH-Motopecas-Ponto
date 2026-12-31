@@ -19,7 +19,7 @@ HR evolution (HR-0 to HR-9) delivered. Current work: escala 5x2 go-live for PH M
   - Server rule (`rejectRepeatedPunch`, same code `DUPLICATE_PUNCH_WINDOW`): a punch less than 5 minutes after any valid punch of the person is refused, unless that punch was corrected or has a PENDING adjustment request that moves it at least 5 minutes back. Voided punches do not count; punches inserted by an administrator do. No schema change and no new response field.
   - The refusal message says what to do by itself, because installed apps show it as it is (one store computer still runs 0.1.4, which already has the pencil to request an adjustment).
   - New dialog (web now, desktop in the next release), with the person's name: "Foi engano" (signs out on the shared computer) or "Esqueci uma batida antes dessa", which requires the time and the reason, sends the adjustment request for the previous punch and then registers the new one. The new punch is never sent after the person leaves the screen.
-  - Verified locally: `pnpm check`, integration (73).
+  - Verified locally: `pnpm check`, integration (73), E2E (6) and the whole flow in a browser against a real API and PostgreSQL. Workspace version 0.1.14 for the desktop release that carries the dialog.
 
 - **Identity provider for connected systems — branch `feat/identidade-central` from `develop` (2026-12-31, not deployed)**:
   - Owner's decision: this system is the only place where name, login, password and situation of a person change; the other systems of the company import people from here. Contract for integrators: `docs/identity-api.md`.
