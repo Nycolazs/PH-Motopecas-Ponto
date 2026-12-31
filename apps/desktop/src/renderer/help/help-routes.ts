@@ -40,6 +40,7 @@ export const HELP_ROUTE_ARTICLES: ReadonlyArray<readonly [string, string]> = [
   ['/admin/empresa', 'minha-empresa'],
   ['/admin/cargos', 'cargos-e-funcoes'],
   ['/admin/administradores', 'administradores'],
+  ['/admin/sistemas', 'sistemas-conectados'],
   ['/admin/configuracoes', 'jornadas-e-calendario'],
   ['/admin/notificacoes', 'alertas-no-whatsapp'],
   ['/admin/auditoria', 'trilha-de-auditoria'],

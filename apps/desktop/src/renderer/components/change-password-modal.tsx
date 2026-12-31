@@ -93,6 +93,7 @@ export function ChangePasswordModal({
       >
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Para sua segurança, informe sua senha atual antes de cadastrar uma nova senha de acesso.
+          Ela vale também nos outros sistemas da empresa em que você entra com este login.
         </p>
 
         {errorMessage && (

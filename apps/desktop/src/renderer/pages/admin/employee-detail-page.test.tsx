@@ -316,5 +316,38 @@ describe('AdminEmployeeDetailPage', () => {
     expect(await screen.findByText(/registrar desligamento de colaborador/i)).toBeInTheDocument();
     expect(screen.getByText(/demissão sem justa causa/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /confirmar desligamento/i })).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('Vale também nos sistemas conectados.');
+  });
+
+  it('asks before taking the access away, saying that it reaches the connected systems', async () => {
+    const fetchMock = vi.fn().mockImplementation((input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes(`/employees/${mockEmployeeId}/profile`)) {
+        return Promise.resolve(jsonResponse(mockProfile));
+      }
+      if (url.includes(`/discipline/employees/${mockEmployeeId}/summary`)) {
+        return Promise.resolve(jsonResponse(mockDisciplineSummary));
+      }
+      return Promise.resolve(jsonResponse(mockEmployee));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const confirmDisable = vi.fn().mockReturnValue(false);
+    vi.stubGlobal('confirm', confirmDisable);
+    const accessChanges = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/access')).length;
+
+    renderDetailPage(mockEmployeeId);
+    const user = userEvent.setup();
+    const disable = await screen.findByRole('button', { name: 'Tirar o acesso' });
+
+    await user.click(disable);
+    expect(confirmDisable).toHaveBeenCalledWith(
+      'Deseja realmente desativar o acesso de Carlos da Silva? Vale também nos sistemas conectados.',
+    );
+    expect(accessChanges()).toBe(0);
+
+    confirmDisable.mockReturnValue(true);
+    await user.click(disable);
+    expect(accessChanges()).toBe(1);
   });
 });

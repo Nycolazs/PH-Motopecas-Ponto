@@ -47,6 +47,10 @@ describe('ChangePasswordModal', () => {
 
     expect(await screen.findByRole('heading', { name: 'Alterar Minha Senha' })).toBeVisible();
 
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'Ela vale também nos outros sistemas da empresa em que você entra com este login.',
+    );
+
     const currentInput = screen.getByPlaceholderText('Digite sua senha atual');
     const newInput = screen.getByPlaceholderText('Digite sua nova senha');
     const confirmInput = screen.getByPlaceholderText('Repita a nova senha');

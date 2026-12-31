@@ -13,6 +13,7 @@ import {
   GitPullRequest,
   LayoutDashboard,
   LogOut,
+  Link2,
   Menu,
   MonitorDown,
   ScrollText,
@@ -164,6 +165,7 @@ export function AdminLayout(): React.JSX.Element {
         { to: '/admin/empresa', label: 'Minha Empresa', icon: Building2, end: false },
         { to: '/admin/cargos', label: 'Cargos & Funções', icon: Briefcase, end: false },
         { to: '/admin/administradores', label: 'Administradores', icon: ShieldCheck, end: false },
+        { to: '/admin/sistemas', label: 'Sistemas conectados', icon: Link2, end: false },
         { to: '/admin/configuracoes', label: 'Jornadas & Regras', icon: Settings, end: false },
         {
           to: '/admin/notificacoes',
@@ -196,6 +198,7 @@ export function AdminLayout(): React.JSX.Element {
       pathname.startsWith('/admin/empresa') ||
       pathname.startsWith('/admin/cargos') ||
       pathname.startsWith('/admin/administradores') ||
+      pathname.startsWith('/admin/sistemas') ||
       pathname.startsWith('/admin/configuracoes') ||
       pathname.startsWith('/admin/notificacoes') ||
       pathname.startsWith('/admin/auditoria') ||
@@ -222,6 +225,7 @@ export function AdminLayout(): React.JSX.Element {
       pathname.startsWith('/admin/empresa') ||
       pathname.startsWith('/admin/cargos') ||
       pathname.startsWith('/admin/administradores') ||
+      pathname.startsWith('/admin/sistemas') ||
       pathname.startsWith('/admin/configuracoes') ||
       pathname.startsWith('/admin/notificacoes') ||
       pathname.startsWith('/admin/auditoria') ||

@@ -26,14 +26,22 @@ export class PasswordService {
 
   public async verify(password: string, passwordHash: string): Promise<PasswordVerification> {
     try {
-      const valid = await verify(passwordHash, password);
-      return {
-        valid,
-        needsRehash: valid && needsRehash(passwordHash, ARGON2ID_POLICY),
-      };
+      return await this.verifyOrThrow(password, passwordHash);
     } catch {
       return { valid: false, needsRehash: false };
     }
+  }
+
+  /** For callers that must tell an internal failure (e.g. out of memory) from a wrong password. */
+  public async verifyOrThrow(
+    password: string,
+    passwordHash: string,
+  ): Promise<PasswordVerification> {
+    const valid = await verify(passwordHash, password);
+    return {
+      valid,
+      needsRehash: valid && needsRehash(passwordHash, ARGON2ID_POLICY),
+    };
   }
 
   public async verifyUnknownLogin(password: string): Promise<void> {

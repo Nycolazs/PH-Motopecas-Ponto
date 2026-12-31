@@ -17,6 +17,7 @@ import { DocumentsModule } from './documents/documents.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { HealthModule } from './health/health.module.js';
 import { RequestIdMiddleware } from './http/request-id.js';
+import { IdentityModule } from './identity/identity.module.js';
 import { InterviewsModule } from './interviews/interviews.module.js';
 import { JobRolesModule } from './job-roles/job-roles.module.js';
 import { DisciplineModule } from './discipline/discipline.module.js';
@@ -65,6 +66,7 @@ import { AbsenceJustificationsModule } from './absence-justifications/absence-ju
     AdjustmentRequestsModule,
     VacationsModule,
     AbsenceJustificationsModule,
+    IdentityModule,
     HealthModule,
   ],
 })

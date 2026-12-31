@@ -108,6 +108,18 @@ const STATUS_LABELS: Record<string, { label: string; className: string; dotClass
       'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-800',
     dotClass: 'bg-rose-500',
   },
+  CONNECTED: {
+    label: 'Conectado',
+    className:
+      'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800',
+    dotClass: 'bg-emerald-500',
+  },
+  DISCONNECTED: {
+    label: 'Desconectado',
+    className:
+      'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+    dotClass: 'bg-slate-400',
+  },
   SUCCESS: {
     label: 'Sucesso',
     className:

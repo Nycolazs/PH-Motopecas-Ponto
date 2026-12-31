@@ -2,9 +2,9 @@
 
 ## Actors, assets, and boundaries
 
-Actors include unauthenticated clients, employee A/B, admins, inactive users holding old tokens, a compromised renderer, a malicious local desktop user, deployment operators, and CI. Assets include credentials, sessions, attendance integrity, corrections, audit history, avatars, reports, configuration secrets, and installer artifacts.
+Actors include unauthenticated clients, employee A/B, admins, connected systems holding an identity key, inactive users holding old tokens, a compromised renderer, a malicious local desktop user, deployment operators, and CI. Assets include credentials, sessions, attendance integrity, corrections, audit history, avatars, reports, configuration secrets, and installer artifacts.
 
-Trust boundaries are renderer↔preload/main, desktop↔API, API↔PostgreSQL, API↔avatar storage, operator↔containers, and CI↔release artifacts. UUID opacity and hidden UI are never authorization controls.
+Trust boundaries are renderer↔preload/main, desktop↔API, API↔PostgreSQL, API↔avatar storage, connected system↔API, operator↔containers, and CI↔release artifacts. UUID opacity and hidden UI are never authorization controls.
 
 ## Authorization matrix
 
@@ -16,6 +16,7 @@ Trust boundaries are renderer↔preload/main, desktop↔API, API↔PostgreSQL, A
 | Punch/history/report read                     | Own rows only               | Authorized scope, database-filtered           |
 | Punch correction/insertion                    | Forbidden                   | Allowed with reason/provenance; audited       |
 | Admin management                              | Forbidden                   | Allowed; last-active-admin invariant; audited |
+| Connected systems list/connect/disconnect     | Forbidden                   | Allowed; audited                              |
 | Schedules/exceptions/settings mutation        | Forbidden                   | Allowed; versioned and audited                |
 | Audit read                                    | Forbidden                   | Allowed with bounded filters                  |
 | Audit mutation                                | Forbidden                   | Forbidden through normal APIs                 |
@@ -27,10 +28,17 @@ Every service query includes the authorized subject/scope predicate. Guards alon
 - Access JWTs use one configured asymmetric or high-entropy symmetric algorithm only, with validated issuer, audience, subject, role, session ID, issued-at, and short expiry; reject algorithm confusion and excessive clock skew.
 - Every protected request resolves the current user/session and active state so deactivation, role change, password/admin reset, or session revocation takes effect without waiting for access expiry.
 - Refresh values are high-entropy opaque secrets. PostgreSQL stores a keyed hash, family, absolute/idle expiry, and rotation metadata. Rotation is atomic; concurrent use has one winner, and confirmed reuse revokes the family.
-- Logout revokes the session. Password reset, deactivation, and role change revoke all user sessions. Session limits and expiry are bounded configuration.
-- Login returns one enumeration-safe pt-BR error for invalid/inactive credentials. Rate limits combine normalized login and trusted client IP. Proxy headers are trusted only from configured proxy hops.
+- Logout revokes the session. Password reset by an administrator, access changes, deactivation, and role change revoke all user sessions; changing the own password revokes every session except the one in use. The person's row is locked first, so a sign-in running at the same time with the old password is either revoked or refused. Session limits and expiry are bounded configuration.
+- Login returns one enumeration-safe pt-BR error for invalid/inactive credentials. There is no lockout or rate limit on sign-in (owner's decision, 2026-10-12): failed attempts are audited with a keyed hash of the client IP. Proxy headers are trusted only from configured proxy hops.
 - Argon2id parameters are benchmarked for deployment, pinned, and rehashed on successful login when policy advances.
 - Initial admin bootstrap consumes validated environment credentials only when no admin exists; it never ships default credentials and is no-op/fails safely afterward.
+
+## Connected systems (identity provider)
+
+- `/identity/*` is reachable only with an `X-Identity-Key`; a person's token does not open it, and the key opens nothing else. Contract: [identity-api.md](identity-api.md).
+- Keys carry 256 random bits, are shown once, and are stored as SHA-256 plus a short display prefix. Only administrators list, create and revoke them; both changes are audited. A revoked key stops working on the next request.
+- A leaked key exposes the name, login, role and situation of everyone and allows password guessing through `/identity/verify`. It never exposes hashes or HR data and cannot change anything. Response: disconnect the system and connect it again. Every guess is audited with the system name.
+- `verify` spends the same Argon2id work for an unknown person, reveals an inactive account only to who knows the password, re-reads the person after the hash check, and answers 5xx (never "wrong password") on an internal failure.
 
 ## Electron contract
 

@@ -26,6 +26,10 @@ import {
   attendanceOverviewSchema,
   attendancePeriodSchema,
   auditLogListSchema,
+  createdIdentityClientSchema,
+  identityClientSchema,
+  type CreatedIdentityClient,
+  type IdentityClient,
   calendarExceptionListSchema,
   calendarExceptionSchema,
   dailyAttendanceSchema,
@@ -637,6 +641,29 @@ export class ApiClient {
       body: JSON.stringify(password ? { password } : {}),
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  // Connected systems
+  public getIdentityClients(signal?: AbortSignal): Promise<IdentityClient[]> {
+    return this.request('/identity-clients', z.array(identityClientSchema), {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public createIdentityClient(name: string): Promise<CreatedIdentityClient> {
+    return this.request('/identity-clients', createdIdentityClientSchema, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  public revokeIdentityClient(id: string): Promise<IdentityClient> {
+    return this.request(
+      `/identity-clients/${encodeURIComponent(id)}/revoke`,
+      identityClientSchema,
+      { method: 'POST' },
+    );
   }
 
   // Schedules

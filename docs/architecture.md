@@ -28,7 +28,8 @@ reference       Approved source assets and non-code references
 
 ## Backend modules
 
-- `auth`: login, access JWTs, rotating refresh sessions, logout, throttling.
+- `auth`: login, access JWTs, rotating refresh sessions, logout.
+- `identity`: identity provider for other systems of the company (keys, people list, password check); contract in [identity-api.md](identity-api.md).
 - `users`, `employees`, `admins`: identity and role-specific lifecycle rules.
 - `avatars`: validation, image normalization, storage abstraction, protected delivery.
 - `schedules`, `business-hours`: schedule versions and weekday definitions.
@@ -49,7 +50,9 @@ Controllers validate transport data and call focused application services. Appli
 - Refresh tokens rotate on every use. Only their hashes are stored; reuse revokes the token family.
 - Electron main performs login/refresh/logout, encrypts the rotating refresh credential with `safeStorage`, and persists only ciphertext in a private `userData` file. Unsupported/insecure storage falls back to memory-only authentication. Refresh is single-flight so concurrent renderer 401s cannot replay one rotating token, and preload exposes only four purpose-specific auth methods.
 - Authorization is enforced in the API with role and ownership predicates. UI gating is usability only.
-- Login throttling combines IP and normalized login identifiers without logging credentials.
+- Sign-ins are never locked after failed attempts (owner's decision, 2026-10-12); failures are only audited, without credentials.
+- Connected systems are a separate kind of caller: they authenticate with their own key, reach only `/identity/*`, and never act as a person.
+- `users.credential_version` is incremented by a database trigger whenever `password_hash` changes, so API, scripts and manual SQL are all covered. Connected systems end their sessions when it changes.
 
 ## Attendance flow
 
